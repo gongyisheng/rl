@@ -3,7 +3,7 @@ export FLASHINFER_DISABLE_VERSION_CHECK=1
 export GPUS_PER_NODE=1
 # will prevent ray from buffering stdout/stderr
 export PYTHONUNBUFFERED=1
-export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-1}
 
 # for rerun the task
 pkill sglang
@@ -113,7 +113,7 @@ OPTIMIZER_ARGS=(
 WANDB_ARGS=(
    --use-wandb
    --wandb-host https://wandb.ai/
-   --wandb-project rl-gsm8k
+   --wandb-project rl-lora-pissa-gsm8k
    --wandb-group "qwen2.5-3B-dapo-lora-init-${initialization}"
    --disable-wandb-random-suffix
 )
@@ -126,7 +126,7 @@ SGLANG_ARGS=(
    --sglang-cuda-graph-max-bs-decode 256
 
    # --sglang-enable-deterministic-inference
-   # --sglang-attention-backend flashinfer
+   --sglang-attention-backend fa3
    # --deterministic-mode
 )
 
@@ -154,8 +154,8 @@ ray job submit --address="http://127.0.0.1:8265" \
         "CUDA_DEVICE_MAX_CONNECTIONS": "1",
         "NCCL_ALGO": "Ring",
         "SGLANG_TIMEOUT_KEEP_ALIVE": "60",
-        "NVTE_FLASH_ATTN_V2": "1",
-        "NVTE_FLASH_ATTN_V3": "0",
+        "NVTE_FLASH_ATTN_V2": "0",
+        "NVTE_FLASH_ATTN_V3": "1",
         "NVTE_FLASH_ATTN_V4": "0"
      }
    }' \
