@@ -115,7 +115,7 @@ WANDB_ARGS=(
    --use-wandb
    --wandb-host https://wandb.ai/
    --wandb-project rl-lora-lr-dapo-math-17k
-   --wandb-group "qwen2.5-3B-dapo-dapo-math-17k-lora-lr-${learning_rate}"
+   --wandb-group "qwen25-3b-dapo-dapo-math-17k-lora-lr-${learning_rate}"
    --disable-wandb-random-suffix
 )
 

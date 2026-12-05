@@ -112,7 +112,7 @@ WANDB_ARGS=(
    --use-wandb
    --wandb-host https://wandb.ai/
    --wandb-project "rl-lora-lr-gsm8k"
-   --wandb-group "qwen2.5-3B-dapo-gsm8k-lora-lr-${learning_rate}"
+   --wandb-group "qwen25-3b-dapo-gsm8k-lora-lr-${learning_rate}"
    --disable-wandb-random-suffix
 )
 
