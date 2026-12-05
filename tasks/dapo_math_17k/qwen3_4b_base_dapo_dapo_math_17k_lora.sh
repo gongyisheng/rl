@@ -30,7 +30,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen3-4B-Base/
-   # --ref-load /root/models/Qwen3-4B-Base/
    --megatron-to-hf-mode bridge
    --save "${ckpt_run_dir}"
    --save-interval 10
@@ -62,6 +61,9 @@ ROLLOUT_ARGS=(
    # Qwen3-4B-Base's context window includes both prompt and response (also used by eval).
    --rollout-max-context-len 32768
    --rollout-temperature 1
+   --rollout-top-p 0.95
+   --rollout-top-k 32
+   --rollout-top-logprobs-num 128
    --over-sampling-batch-size 32
    --dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
 
@@ -75,6 +77,8 @@ EVAL_ARGS=(
    --n-samples-per-eval-prompt 16
    --eval-max-response-len 32768
    --eval-temperature 1
+   --eval-top-p 0.95
+   --eval-top-k 32
 )
 
 PERF_ARGS=(
@@ -99,14 +103,17 @@ PERF_ARGS=(
 
 GRPO_ARGS=(
    --advantage-estimator grpo
-   # --use-kl-loss # enable with --ref-load
+   --loss-type score_centering
+   --score-centering-is mis
+   --score-centering-mis-low 0.5
+   --score-centering-mis-high 5.0
+   --use-rollout-logprobs
+   --disable-grpo-std-normalization
    --kl-loss-coef 0.00
    --kl-loss-type low_var_kl
    --kl-coef 0.00
    --observe-training-entropy
    --entropy-coef 0.00
-   --eps-clip 0.2
-   --eps-clip-high 0.28
 )
 
 OPTIMIZER_ARGS=(

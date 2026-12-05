@@ -25,7 +25,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-3B/
-   # --ref-load /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
    --save /data/lora/gsm8k/qwen25_3b_dapo_gsm8k_lora/
    --save-interval 5
@@ -53,6 +52,9 @@ ROLLOUT_ARGS=(
    --n-samples-per-prompt 8
    --rollout-max-response-len 1024
    --rollout-temperature 1
+   --rollout-top-p 0.95
+   --rollout-top-k 32
+   --rollout-top-logprobs-num 128
    --over-sampling-batch-size 32
    --dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
 
@@ -65,7 +67,8 @@ EVAL_ARGS=(
    --eval-prompt-data gsm8k /root/datasets/gsm8k/test.parquet
    --n-samples-per-eval-prompt 1
    --eval-max-response-len 1024
-   --eval-top-k 1
+   --eval-top-p 0.95
+   --eval-top-k 32
 )
 
 PERF_ARGS=(
@@ -83,14 +86,17 @@ PERF_ARGS=(
 
 GRPO_ARGS=(
    --advantage-estimator grpo
-   # --use-kl-loss # enable with --ref-load
+   --loss-type score_centering
+   --score-centering-is mis
+   --score-centering-mis-low 0.5
+   --score-centering-mis-high 5.0
+   --use-rollout-logprobs
+   --disable-grpo-std-normalization
    --kl-loss-coef 0.00
    --kl-loss-type low_var_kl
    --kl-coef 0.00
    --observe-training-entropy
    --entropy-coef 0.00
-   --eps-clip 0.2
-   --eps-clip-high 0.28
 )
 
 OPTIMIZER_ARGS=(
