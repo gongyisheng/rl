@@ -117,7 +117,12 @@ def hf_checkpoint_loader(tmp_path, monkeypatch):
     return args, checkpoint
 
 
-def test_hook_initializes_loaded_base_and_refreshes_optimizer_masters(hf_checkpoint_loader):
+@pytest.mark.parametrize("loader_args", [
+    pytest.param(Namespace(backend=Namespace(fp16=False, bf16=True)), id="backend-bf16"),
+    pytest.param(Namespace(backend=Namespace(fp16=True, bf16=False)), id="backend-fp16"),
+    pytest.param(Namespace(fp16=False, bf16=True), id="legacy-bf16"),
+])
+def test_hook_initializes_loaded_base_and_refreshes_optimizer_masters(hf_checkpoint_loader, loader_args):
     args, checkpoint = hf_checkpoint_loader
     layer = BridgeLoRALinear()
     optimizer = OptimizerMasters(layer)
@@ -125,7 +130,7 @@ def test_hook_initializes_loaded_base_and_refreshes_optimizer_masters(hf_checkpo
 
     pissa.initialize(args)
     result = checkpoint._load_checkpoint_hf(
-        ddp_model=[nn.Sequential(layer)], optimizer=optimizer, args=args, load_path=args.load
+        ddp_model=[nn.Sequential(layer)], optimizer=optimizer, args=loader_args, load_path=args.load
     )
 
     assert result == (0, 0)

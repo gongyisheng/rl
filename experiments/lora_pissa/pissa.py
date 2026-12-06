@@ -91,7 +91,9 @@ def initialize(args):
                     initialized += 1
         if not initialized:
             raise RuntimeError("PiSSA found no supported Bridge LoRA layers after loading the HF base")
-        if optimizer is not None and (getattr(args, "fp16", False) or args.bf16):
+        # Older Miles loaders pass the Megatron args directly.
+        megatron_args = getattr(args, "backend", args)
+        if optimizer is not None and (getattr(megatron_args, "fp16", False) or megatron_args.bf16):
             optimizer.reload_model_params()
         logger.info("Initialized %d Bridge LoRA layers with PiSSA", initialized)
         return result
