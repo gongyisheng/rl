@@ -87,7 +87,6 @@ PERF_ARGS=(
    --qkv-format thd
    --use-dynamic-batch-size
    --max-tokens-per-gpu 8192
-   --log-probs-max-tokens-per-gpu 8192
 )
 
 GRPO_ARGS=(
