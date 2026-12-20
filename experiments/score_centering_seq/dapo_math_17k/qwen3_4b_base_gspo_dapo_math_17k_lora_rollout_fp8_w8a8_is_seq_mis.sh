@@ -5,11 +5,8 @@ export GPUS_PER_NODE=8
 export PYTHONUNBUFFERED=1
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 
-# Reuse a training cluster on managed hosts. SkyPilot runs its own Ray and Python services.
-if [[ -n "${SKYPILOT_RAY_NODE_IP:-}" ]]; then
-   export RAY_API_SERVER_ADDRESS=${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}
-fi
-if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
+# Never stop SkyPilot's management services or an explicitly selected cluster.
+if [[ -z "${SKYPILOT_RAY_NODE_IP:-}" && -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
    pkill sglang
    ray stop --force
    sleep 5 # Wait for processes to terminate gracefully
@@ -28,7 +25,9 @@ response_length=8192
 eval_response_length=32768
 context_length=32768
 rollout_num_gpus=6
-rollout_requests_per_engine=256
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
+# Leave room for ties at top-k 20 within the score-centering replay buffer.
+sampling_support_limit=128
 # Each rollout GPU runs one engine.
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_gpus * rollout_requests_per_engine))}
 ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-64}
@@ -116,7 +115,7 @@ ROLLOUT_ARGS=(
    --rollout-temperature 1
    --rollout-top-p 0.95
    --rollout-top-k 20
-   --rollout-top-logprobs-num 128
+   --rollout-top-logprobs-num "${sampling_support_limit}"
    --dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
 
    --global-batch-size 256
@@ -198,9 +197,12 @@ SGLANG_ARGS=(
    --sglang-tool-call-parser qwen
    --sglang-lora-backend triton_v2
    --sglang-attention-backend fa3
+   --sglang-page-size 64
+   --sglang-sampling-mask-max-tokens "${sampling_support_limit}"
    --sglang-enable-fp32-lm-head
    --sglang-mem-fraction-static 0.85
    --sglang-disable-radix-cache
+   --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
    --sglang-cuda-graph-max-bs-decode "${rollout_requests_per_engine}"
    --sglang-chunked-prefill-size 8192
@@ -217,9 +219,8 @@ MISC_ARGS=(
    --attention-backend flash
 )
 
-
 if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
-   ray start --head --node-ip-address 127.0.0.1 --num-gpus $GPUS_PER_NODE --disable-usage-stats
+   bash "${SCRIPT_DIR}/../start_ray.sh"
 fi
 
 ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \

@@ -8,6 +8,10 @@ Train Qwen3-4B-Base with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/READM
 
 All runs use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with fully asynchronous training on eight H200s at TP=1. Two GPUs train and six run SGLang with FP8 W8A8 and an FP8 KV cache.
 
+Each engine uses 64-token KV pages and up to 512 concurrent requests. `ROLLOUT_REQUESTS_PER_ENGINE` sets the Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size together. `ROLLOUT_CONCURRENCY` overrides the total in-flight sample budget, which defaults to 6 × 512 = 3,072. The sampling mask holds up to 128 candidates to accommodate ties at top-k 20.
+
+On one H200 per engine, these defaults improved SGLang throughput from 14,107 to 16,090 output tokens/s (+14%) for 3,072 DAPO requests with output lengths from 256 to 768 tokens. The comparison used a saved rank-32 adapter, sampling support log probabilities, and four pauses with retraction to simulate weight updates. Larger batches of 768 and 1,024 requests decoded faster without pauses but took longer to finish this workload. Training throughput depends on the response lengths and update frequency.
+
 Set up the Miles fork in the dedicated container.
 
 ```bash
@@ -45,16 +49,7 @@ To verify that the patch is already applied, run `git -C "$sglang_root" apply --
 
 ## Launch
 
-On a dedicated host, each script stops Ray, SGLang, and Python processes before starting Ray. To reuse a running training cluster and skip cleanup, set `RAY_API_SERVER_ADDRESS` to its Ray Jobs URL.
-
-On SkyPilot, the scripts always skip cleanup and expect a separate training cluster at `http://127.0.0.1:8265` by default. Start it once if needed, leaving SkyPilot's management cluster running.
-
-```bash
-FLASHINFER_DISABLE_VERSION_CHECK=1 PYTHONUNBUFFERED=1 ray start --head \
-    --node-ip-address 127.0.0.1 --num-gpus 8 --disable-usage-stats \
-    --port 6379 --dashboard-port 8265 --ray-client-server-port 10000 \
-    --dashboard-agent-listen-port 52367 --min-worker-port 12000 --max-worker-port 19999
-```
+On SkyPilot, each variant reuses the training cluster at `http://127.0.0.1:8265` or [starts it](start_ray.sh) and waits for Ray Jobs to respond. SkyPilot's management cluster stays running. On a dedicated host, each script stops Ray, SGLang, and Python processes before starting Ray. Setting `RAY_API_SERVER_ADDRESS` explicitly skips both cleanup and startup on any host and submits directly to that Ray Jobs URL.
 
 Run all three variants sequentially from the repository root. Arguments to `run.sh` apply only to the first variant so a resumed run can be followed by fresh runs.
 
