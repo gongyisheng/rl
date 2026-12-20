@@ -20,7 +20,7 @@ fi
 set -ex
 
 num_steps=250
-learning_rate=1e-5
+learning_rate=5e-6
 response_length=8192
 eval_response_length=32768
 context_length=32768
