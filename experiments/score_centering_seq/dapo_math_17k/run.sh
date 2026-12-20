@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: nohup bash experiments/score_centering_seq/dapo_math_17k/run.sh > logs/score_centering_seq_dapo_math_17k.log 2>&1 &
 export WANDB_CONSOLE=off
+export WANDB_X_DISABLE_STATS=true
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

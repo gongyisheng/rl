@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: nohup bash experiments/batch_size/dapo_math_17k/run.sh > logs/batch_size_dapo_math_17k.log 2>&1 &
 export WANDB_CONSOLE=off
+export WANDB_X_DISABLE_STATS=true
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -1,6 +1,7 @@
 #!/bin/bash
 # Usage: nohup bash experiments/length_control/dapo_math_17k/run.sh > logs/length_control_dapo_math_17k.log 2>&1 &
 export WANDB_CONSOLE=off
+export WANDB_X_DISABLE_STATS=true
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

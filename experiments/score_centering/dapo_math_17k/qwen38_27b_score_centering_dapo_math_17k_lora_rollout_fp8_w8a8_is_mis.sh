@@ -205,6 +205,7 @@ ray job submit --address="http://127.0.0.1:8265" \
      "env_vars": {
         "PYTHONPATH": "/root/miles:/root/Megatron-LM",
         "WANDB_CONSOLE": "off",
+        "WANDB_X_DISABLE_STATS": "true",
         "OMP_NUM_THREADS": "4",
         "CUDA_DEVICE_MAX_CONNECTIONS": "1",
         "NCCL_ALGO": "Ring",

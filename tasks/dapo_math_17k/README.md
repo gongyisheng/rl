@@ -24,7 +24,7 @@ wandb login
 
 ## Training
 
-Training sets `WANDB_CONSOLE=off` to disable console capture while W&B metric logging remains enabled.
+Training sets `WANDB_CONSOLE=off` and `WANDB_X_DISABLE_STATS=true` to disable console capture and system metrics. W&B still logs training and evaluation metrics.
 
 ### Qwen2.5 3B
 
