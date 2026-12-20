@@ -96,7 +96,6 @@ DATA_ARGS=(
    --label-key "${LABEL_KEY:-ground_truth}"
    --metadata-key "${METADATA_KEY:-metadata}"
    --rollout-shuffle
-   --apply-chat-template-kwargs '{"reasoning_effort":"low"}'
 )
 
 ROLLOUT_ARGS=(
