@@ -10,6 +10,6 @@ first_run_args=("$@")
 
 for variant in "grpo mis" "gspo seq_mis"; do
    read -r estimator weighting <<< "${variant}"
-   bash "${script_dir}/qwen3_4b_base_${estimator}_dapo_math_17k_lora_rollout_fp8_w8a8_is_${weighting}.sh" "${first_run_args[@]}"
+   bash "${script_dir}/qwen3_30b_a3b_base_${estimator}_dapo_math_17k_lora_rollout_fp8_w8a8_is_${weighting}.sh" "${first_run_args[@]}"
    first_run_args=()
 done

@@ -1,15 +1,17 @@
 # Sequence score centering
 
-Train Qwen3-4B-Base with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md) and compare AIME 2024 accuracy across two runs.
+Train [Qwen3-30B-A3B-Base](https://huggingface.co/Qwen/Qwen3-30B-A3B-Base) with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md) and compare AIME 2024 accuracy across two runs.
 
 1. GRPO + token score centering + MIS
 2. GSPO + sequence score centering + sequence MIS
 
-Both variants use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train.py --colocate`. All eight H200s alternate between rollout and training at TP=1. Each rollout collects 32 accepted prompts × 8 responses for one optimizer step. SGLang keeps a copy of the frozen FP8 base in host memory so Miles only sends updated LoRA weights before the next rollout.
+Both variants use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train_async.py --fully-async`. Two H200s train at TP=1 and EP=2. The other six H200s run three SGLang engines with TP=2 and EP=2 per engine. Each optimizer step uses 32 accepted prompts × 8 responses.
 
-Each GPU runs one SGLang engine with FP8 W8A8, an FP8 KV cache, and 64-token KV pages. The static memory fraction is `0.75` to leave room for the trainer. `ROLLOUT_REQUESTS_PER_ENGINE` sets the per-engine Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size together. It defaults to 512. The sampling mask holds up to 128 candidates to accommodate ties at top-k 20.
+`TRAINER_EP` and `ROLLOUT_EP` independently set the trainer and SGLang expert parallelism. Both default to 2. Changing either leaves GPU allocation, engine count, and request limits unchanged.
 
-An earlier SGLang benchmark on one H200 per engine measured a throughput increase from 14,107 to 16,090 output tokens/s (+14%) for 3,072 DAPO requests with output lengths from 256 to 768 tokens. The comparison used a saved rank-32 adapter, sampling support log probabilities, and four pauses with retraction to simulate weight updates. Larger batches of 768 and 1,024 requests decoded faster without pauses but took longer to finish this workload. The benchmark did not measure colocated training throughput.
+SGLang pairs the `triton_v2` LoRA backend with the `lora_triton` MoE runner for FP8 W8A8 rollouts. It uses an FP8 KV cache, 64-token KV pages, and a static memory fraction of `0.85`. The sampling mask holds up to 128 candidates for ties at top-k 20.
+
+`ROLLOUT_REQUESTS_PER_ENGINE` sets the Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size per engine. It defaults to 512. `ROLLOUT_CONCURRENCY` defaults to 1,536 total in-flight samples across the three engines. `ASYNC_DATA_BUFFER_CAPACITY_FACTOR` and `MAX_WEIGHT_STALENESS` both default to 8. Miles retracts in-flight generation for each weight update and broadcasts updated adapter weights after every optimizer step.
 
 Set up the Miles fork in the dedicated container.
 
@@ -26,14 +28,24 @@ fi
 Download the model and datasets.
 
 ```bash
-hf download Qwen/Qwen3-4B-Base --local-dir /root/models/Qwen3-4B-Base
+hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
 hf download --repo-type dataset zhuzilin/dapo-math-17k --local-dir /root/datasets/dapo-math-17k
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
 ```
 
+Training uses the original BF16 checkpoint. The SGLang MoE runner requires 128×128 FP8 weight blocks. Convert the same Base checkpoint once on a free GPU before launching either variant.
+
+```bash
+nvidia-smi
+python3 /root/miles/tools/convert_hf_to_fp8.py \
+    --model-dir /root/models/Qwen3-30B-A3B-Base \
+    --save-dir /root/models/Qwen3-30B-A3B-Base-FP8 \
+    --strategy block --block-size 128 128
+```
+
 ## SGLang patch
 
-SGLang `6840aa640` casts Qwen3 attention and MLP inputs to FP8 without a scale. This fails in `apply_fp8_linear` during CUDA graph capture. [sglang.patch](sglang.patch) lets the FP8 linear layers quantize activations and compute their scales together. It also retries the startup `/freeze_gc` request for up to two seconds when Miles skips server warmup and the HTTP listener is still starting.
+On SGLang `6840aa640`, [sglang.patch](sglang.patch) retries the startup `/freeze_gc` request for up to two seconds when Miles skips server warmup and the HTTP listener is still starting. The patch also fixes FP8 input scaling for dense Qwen3 layers, which this MoE model bypasses.
 
 From the RL repository root, check and apply the patch once per fresh SGLang checkout, before launching training. Set `sglang_root` to the checkout used by the training environment.
 
@@ -59,7 +71,7 @@ bash experiments/score_centering_seq/dapo_math_17k/run.sh
 For a short check, launch one variant directly. This runs one optimizer step on 16 responses, saves the adapter, and evaluates one response per AIME problem. The 2,048-token caps keep the check short and can truncate answers.
 
 ```bash
-bash experiments/score_centering_seq/dapo_math_17k/qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
+ROLLOUT_CONCURRENCY=96 bash experiments/score_centering_seq/dapo_math_17k/qwen3_30b_a3b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
     --wandb-mode offline --debug-exit-after-rollout 1 --skip-eval-before-train \
     --rollout-batch-size 2 --global-batch-size 16 --rollout-max-response-len 2048 \
     --save-interval 1 --eval-interval 1 --n-samples-per-eval-prompt 1 --eval-max-response-len 2048

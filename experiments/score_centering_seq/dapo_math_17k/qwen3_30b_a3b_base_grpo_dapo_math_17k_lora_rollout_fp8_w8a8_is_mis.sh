@@ -24,16 +24,25 @@ learning_rate=1e-5
 response_length=8192
 eval_response_length=32768
 context_length=32768
+actor_num_gpus=2
+rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
+rollout_num_gpus_per_engine=2
+rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
+trainer_ep=${TRAINER_EP:-2}
+rollout_ep=${ROLLOUT_EP:-2}
 rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
 # Leave room for ties at top-k 20 within the score-centering replay buffer.
 sampling_support_limit=128
+ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-8}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-8}
 dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
 PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
 if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then
    LABEL_KEY=${LABEL_KEY:-label}
 fi
 
-run_name="qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis"
+run_name="qwen3_30b_a3b_base_grpo_dapo_math_17k_lora_rollout_fp8_w8a8_is_mis"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/score_centering_seq/dapo_math_17k/${run_name}/${run_timestamp}"
 
@@ -43,11 +52,11 @@ ckpt_run_dir="${ckpt_base_dir}/${run_timestamp}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3-4B")" || exit 1
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3-30B-A3B")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
-   --hf-checkpoint /root/models/Qwen3-4B-Base/
+   --hf-checkpoint /root/models/Qwen3-30B-A3B-Base/
    --megatron-to-hf-mode bridge
    --save "${ckpt_run_dir}"
    --save-interval 10
@@ -58,7 +67,20 @@ LORA_ARGS=(
    --lora-alpha 32
    --lora-dropout 0.0
    --target-modules "all-linear"
-   --lora-base-cpu-backup
+)
+
+ASYNC_ARGS=(
+   --fully-async
+   --async-max-concurrent-samples "${ROLLOUT_CONCURRENCY}"
+   --async-data-buffer-capacity-factor "${ASYNC_DATA_BUFFER_CAPACITY_FACTOR}"
+   --rollout-submission-granularity sample
+   --max-weight-staleness "${MAX_WEIGHT_STALENESS}"
+   --async-unused-samples-handler drop
+   --update-weights-interval 1
+   --pause-generation-mode retract
+   --update-weight-transfer-mode broadcast
+   --update-weight-buffer-size 268435456
+   --check-lora-weight-equal
 )
 
 SESSION_ARGS=(
@@ -91,7 +113,7 @@ ROLLOUT_ARGS=(
    --rollout-batch-size 32
    --n-samples-per-prompt 8
    --rollout-max-response-len "${response_length}"
-   # Qwen3-4B-Base's context window includes both prompt and response (also used by eval).
+   # The context limit includes both prompt and response during rollout and eval.
    --max-seq-len "${context_length}"
    --rollout-temperature 1
    --rollout-top-p 0.95
@@ -117,7 +139,7 @@ PERF_ARGS=(
    --tensor-model-parallel-size 1
    --pipeline-model-parallel-size 1
    --context-parallel-size 1
-   --expert-model-parallel-size 1
+   --expert-model-parallel-size "${trainer_ep}"
    --expert-tensor-parallel-size 1
 
    --seq-length "${context_length}"
@@ -134,12 +156,12 @@ PERF_ARGS=(
    --recompute-num-layers 4
 )
 
-GSPO_ARGS=(
-   --advantage-estimator gspo
+GRPO_ARGS=(
+   --advantage-estimator grpo
    --loss-type score_centering
-   --score-centering-is seq_mis
-   --score-centering-seq-mis-low 0.9997
-   --score-centering-seq-mis-high 1.0004
+   --score-centering-is mis
+   --score-centering-mis-low 0.5
+   --score-centering-mis-high 5.0
    --use-rollout-logprobs
    --disable-grpo-std-normalization
    --kl-loss-coef 0.00
@@ -167,21 +189,34 @@ WANDB_ARGS=(
    --disable-wandb-random-suffix
 )
 
+# Serve the block-FP8 base while receiving LoRA updates from the BF16 trainer.
+sglang_config="$(base64 -w0 <<EOF
+sglang:
+  - name: default
+    model_path: /root/models/Qwen3-30B-A3B-Base-FP8
+    update_weights: true
+    server_groups:
+      - worker_type: regular
+        num_gpus: ${rollout_num_gpus}
+EOF
+)"
 SGLANG_ARGS=(
-   # Quantize the frozen Base weights on load and activations at inference.
+   --sglang-config "base64:${sglang_config}"
    --sglang-quantization fp8
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
-   --rollout-num-gpus-per-engine 1
+   --rollout-num-gpus-per-engine "${rollout_num_gpus_per_engine}"
+   --sglang-ep-size "${rollout_ep}"
    --sglang-context-length "${context_length}"
    --sglang-reasoning-parser qwen3
    --sglang-tool-call-parser qwen
    --sglang-lora-backend triton_v2
+   --sglang-moe-runner-backend lora_triton
    --sglang-attention-backend fa3
    --sglang-page-size 64
    --sglang-sampling-mask-max-tokens "${sampling_support_limit}"
    --sglang-enable-fp32-lm-head
-   --sglang-mem-fraction-static 0.75
+   --sglang-mem-fraction-static 0.85
    --sglang-disable-radix-cache
    --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
@@ -198,8 +233,6 @@ MISC_ARGS=(
    --accumulate-allreduce-grads-in-fp32
    --attention-softmax-in-fp32
    --attention-backend flash
-   --update-weight-buffer-size 268435456
-   --check-lora-weight-equal
 )
 
 if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
@@ -222,22 +255,23 @@ ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
         "NVTE_FLASH_ATTN_V4": "0"
      }
    }' \
-   -- python3 "${MILES_ROOT}/train.py" \
+   -- python3 "${MILES_ROOT}/train_async.py" \
    --actor-num-nodes 1 \
-   --actor-num-gpus-per-node "$GPUS_PER_NODE" \
+   --actor-num-gpus-per-node "${actor_num_gpus}" \
    --num-gpus-per-node "$GPUS_PER_NODE" \
-   --colocate \
+   --rollout-num-gpus "${rollout_num_gpus}" \
    --calculate-per-token-loss \
    "${MODEL_ARGS[@]}" \
    "${CKPT_ARGS[@]}" \
    "${LORA_ARGS[@]}" \
    "${OPTIMIZER_ARGS[@]}" \
-   "${GSPO_ARGS[@]}" \
+   "${GRPO_ARGS[@]}" \
    "${WANDB_ARGS[@]}" \
    "${PERF_ARGS[@]}" \
    "${EVAL_ARGS[@]}" \
    "${SGLANG_ARGS[@]}" \
    "${MISC_ARGS[@]}" \
+   "${ASYNC_ARGS[@]}" \
    "${SESSION_ARGS[@]}" \
    "${DATA_ARGS[@]}" \
    "${ROLLOUT_ARGS[@]}" \
