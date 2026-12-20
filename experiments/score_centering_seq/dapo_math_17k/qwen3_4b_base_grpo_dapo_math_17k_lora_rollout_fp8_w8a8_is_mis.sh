@@ -1,0 +1,255 @@
+#!/bin/bash
+export FLASHINFER_DISABLE_VERSION_CHECK=1
+export GPUS_PER_NODE=8
+# will prevent ray from buffering stdout/stderr
+export PYTHONUNBUFFERED=1
+export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
+
+# for rerun the task
+pkill sglang
+ray stop --force
+sleep 5 # Wait for processes to terminate gracefully
+# Force kill any remaining processes.
+# Note: `pkill -9 python` is broad and can be risky.
+pkill -9 sglang
+pkill -9 ray
+pkill -9 python
+
+set -ex
+
+num_steps=100
+learning_rate=1e-5
+response_length=8192
+eval_response_length=32768
+context_length=32768
+rollout_num_gpus=6
+rollout_requests_per_engine=256
+# Each rollout GPU runs one engine.
+ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_gpus * rollout_requests_per_engine))}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-64}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-64}
+dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
+PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
+if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then
+   LABEL_KEY=${LABEL_KEY:-label}
+fi
+
+run_name="qwen3_4b_base_grpo_dapo_math_17k_lora_rollout_fp8_w8a8_is_mis"
+run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
+rollout_run_dir="/data/rollouts/score_centering_seq/dapo_math_17k/${run_name}/${run_timestamp}"
+
+ckpt_base_dir="/data/lora/score_centering_seq/dapo_math_17k/${run_name}"
+ckpt_run_dir="${ckpt_base_dir}/${run_timestamp}"
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
+MILES_ROOT=/root/miles
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3-4B")" || exit 1
+read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
+
+CKPT_ARGS=(
+   --hf-checkpoint /root/models/Qwen3-4B-Base/
+   --megatron-to-hf-mode bridge
+   --save "${ckpt_run_dir}"
+   --save-interval 10
+)
+
+LORA_ARGS=(
+   --lora-rank 32
+   --lora-alpha 32
+   --lora-dropout 0.0
+   --target-modules "all-linear"
+)
+
+ASYNC_ARGS=(
+   --fully-async
+   --async-max-concurrent-samples "${ROLLOUT_CONCURRENCY}"
+   --async-data-buffer-capacity-factor "${ASYNC_DATA_BUFFER_CAPACITY_FACTOR}"
+   --rollout-submission-granularity sample
+   --max-weight-staleness "${MAX_WEIGHT_STALENESS}"
+   --async-unused-samples-handler drop
+   --update-weights-interval 1
+   --pause-generation-mode retract
+   --update-weight-transfer-mode broadcast
+   --update-weight-buffer-size 268435456
+   --check-lora-weight-equal
+)
+
+SESSION_ARGS=(
+   --use-distributed-post
+   --use-session-server v2
+   --session-server-workers 8
+   --session-fit-max-seq-len
+   --tito-model qwen3
+   --custom-generate-function-path miles.rollout.generate_hub.agentic_tool_call.generate
+   --custom-agent-function-path experiments.score_centering.rollout.run_agent
+   --custom-agent-function-mode inline
+)
+
+DATA_ARGS=(
+   --prompt-data "${PROMPT_DATA}"
+   --input-key "${INPUT_KEY:-prompt}"
+   --label-key "${LABEL_KEY:-ground_truth}"
+   --metadata-key "${METADATA_KEY:-metadata}"
+   --rollout-shuffle
+   --apply-chat-template-kwargs '{"reasoning_effort":"low"}'
+)
+
+ROLLOUT_ARGS=(
+   --save-debug-rollout-data "${rollout_run_dir}/rollout_{rollout_id}.pt"
+   --balance-data
+   --rollout-seed 42
+   --rm-type deepscaler
+   --custom-rm-path tasks.dapo_math_17k.rewards.deepscaler
+   --reward-key reward
+   --num-rollout "${num_steps}"
+   --rollout-batch-size 32
+   --n-samples-per-prompt 8
+   --rollout-max-response-len "${response_length}"
+   # Qwen3-4B-Base's context window includes both prompt and response (also used by eval).
+   --max-seq-len "${context_length}"
+   --rollout-temperature 1
+   --rollout-top-p 0.95
+   --rollout-top-k 20
+   --rollout-top-logprobs-num 128
+   --dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
+
+   --global-batch-size 256
+)
+
+EVAL_ARGS=(
+   --eval-reward-key accuracy
+   --eval-interval 10
+   --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.jsonl
+   --eval-input-key prompt
+   --eval-label-key label
+   --n-samples-per-eval-prompt 16
+   --eval-max-response-len "${eval_response_length}"
+   --eval-temperature 1
+)
+
+PERF_ARGS=(
+   --tensor-model-parallel-size 1
+   --pipeline-model-parallel-size 1
+   --context-parallel-size 1
+   --expert-model-parallel-size 1
+   --expert-tensor-parallel-size 1
+
+   --seq-length "${context_length}"
+   --max-position-embeddings "${context_length}"
+   --qkv-format thd
+   --use-dynamic-batch-size
+   --micro-batch-size 1
+   --max-tokens-per-gpu 32768
+   # Bound vocabulary-sized temporary tensors for long responses.
+   --log-probs-chunk-size 512
+   # Activation checkpointing for long responses.
+   --recompute-granularity full
+   --recompute-method uniform
+   --recompute-num-layers 4
+)
+
+GRPO_ARGS=(
+   --advantage-estimator grpo
+   --loss-type score_centering
+   --score-centering-is mis
+   --score-centering-mis-low 0.5
+   --score-centering-mis-high 5.0
+   --use-rollout-logprobs
+   --disable-grpo-std-normalization
+   --kl-loss-coef 0.00
+   --kl-loss-type low_var_kl
+   --kl-coef 0.00
+   --observe-training-entropy
+   --entropy-coef 0.00
+)
+
+OPTIMIZER_ARGS=(
+   --optimizer adam
+   --lr "${learning_rate}"
+   --lr-decay-style constant
+   --weight-decay 0.1
+   --adam-beta1 0.9
+   --adam-beta2 0.98
+)
+
+WANDB_ARGS=(
+   --use-wandb
+   --wandb-host https://wandb.ai/
+   --wandb-project rl-score-centering-seq-dapo-math-17k
+   --wandb-team osmosis-staging
+   --wandb-group "${run_name}"
+   --disable-wandb-random-suffix
+)
+
+SGLANG_ARGS=(
+   # Quantize the frozen Base weights on load and activations at inference.
+   --sglang-quantization fp8
+   --sglang-load-format auto
+   --sglang-kv-cache-dtype fp8_e4m3
+   --rollout-num-gpus-per-engine 1
+   --sglang-context-length "${context_length}"
+   --sglang-reasoning-parser qwen3
+   --sglang-tool-call-parser qwen
+   --sglang-lora-backend triton_v2
+   --sglang-attention-backend fa3
+   --sglang-enable-fp32-lm-head
+   --sglang-mem-fraction-static 0.85
+   --sglang-disable-radix-cache
+   --sglang-max-running-requests "${rollout_requests_per_engine}"
+   --sglang-cuda-graph-max-bs-decode "${rollout_requests_per_engine}"
+   --sglang-chunked-prefill-size 8192
+)
+
+MISC_ARGS=(
+   --seed 42
+   # default dropout in megatron is 0.1
+   --attention-dropout 0.0
+   --hidden-dropout 0.0
+   # should be good for model performance
+   --accumulate-allreduce-grads-in-fp32
+   --attention-softmax-in-fp32
+   --attention-backend flash
+)
+
+
+# launch the master node of ray in container
+ray start --head --node-ip-address 127.0.0.1 --num-gpus $GPUS_PER_NODE --disable-usage-stats
+
+ray job submit --address="http://127.0.0.1:8265" \
+   --working-dir "${REPO_ROOT}" \
+   --runtime-env-json='{
+     "env_vars": {
+        "PYTHONPATH": "/root/miles:/root/Megatron-LM",
+        "WANDB_CONSOLE": "off",
+        "WANDB_X_DISABLE_STATS": "true",
+        "OMP_NUM_THREADS": "4",
+        "CUDA_DEVICE_MAX_CONNECTIONS": "1",
+        "NCCL_ALGO": "Ring",
+        "SGLANG_TIMEOUT_KEEP_ALIVE": "60",
+        "NVTE_FLASH_ATTN_V2": "0",
+        "NVTE_FLASH_ATTN_V3": "1",
+        "NVTE_FLASH_ATTN_V4": "0"
+     }
+   }' \
+   -- python3 "${MILES_ROOT}/train_async.py" \
+   --actor-num-nodes 1 \
+   --actor-num-gpus-per-node 2 \
+   --num-gpus-per-node $GPUS_PER_NODE \
+   --rollout-num-gpus "${rollout_num_gpus}" \
+   --calculate-per-token-loss \
+   "${MODEL_ARGS[@]}" \
+   "${CKPT_ARGS[@]}" \
+   "${LORA_ARGS[@]}" \
+   "${OPTIMIZER_ARGS[@]}" \
+   "${GRPO_ARGS[@]}" \
+   "${WANDB_ARGS[@]}" \
+   "${PERF_ARGS[@]}" \
+   "${EVAL_ARGS[@]}" \
+   "${SGLANG_ARGS[@]}" \
+   "${MISC_ARGS[@]}" \
+   "${ASYNC_ARGS[@]}" \
+   "${SESSION_ARGS[@]}" \
+   "${DATA_ARGS[@]}" \
+   "${ROLLOUT_ARGS[@]}" \
+   "$@"
