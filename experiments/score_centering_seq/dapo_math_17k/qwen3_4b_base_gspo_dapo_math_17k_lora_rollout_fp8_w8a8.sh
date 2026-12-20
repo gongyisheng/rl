@@ -30,8 +30,8 @@ rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
 sampling_support_limit=128
 # Each rollout GPU runs one engine.
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_gpus * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-64}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-64}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-8}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-8}
 dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
 PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
 if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then
