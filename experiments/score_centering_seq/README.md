@@ -1,10 +1,9 @@
 # Sequence score centering
 
-Train Qwen3-4B-Base with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md) and compare AIME 2024 accuracy across three runs.
+Train Qwen3-4B-Base with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md) and compare AIME 2024 accuracy across two runs.
 
-1. GSPO
-2. GRPO + token score centering + MIS
-3. GSPO + sequence score centering + sequence MIS
+1. GRPO + token score centering + MIS
+2. GSPO + sequence score centering + sequence MIS
 
 All runs use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with fully asynchronous training on eight H200s at TP=1. Two GPUs train and six run SGLang with FP8 W8A8 and an FP8 KV cache.
 
@@ -51,7 +50,7 @@ To verify that the patch is already applied, run `git -C "$sglang_root" apply --
 
 On SkyPilot, each variant reuses the training cluster at `http://127.0.0.1:8265` or [starts it](start_ray.sh) and waits for Ray Jobs to respond. SkyPilot's management cluster stays running. On a dedicated host, each script stops Ray, SGLang, and Python processes before starting Ray. Setting `RAY_API_SERVER_ADDRESS` explicitly skips both cleanup and startup on any host and submits directly to that Ray Jobs URL.
 
-Run all three variants sequentially from the repository root. Arguments to `run.sh` apply only to the first variant so a resumed run can be followed by fresh runs.
+Run both variants sequentially from the repository root. Arguments to `run.sh` apply only to the GRPO run, so you can resume it before starting a fresh GSPO run.
 
 ```bash
 bash experiments/score_centering_seq/dapo_math_17k/run.sh
