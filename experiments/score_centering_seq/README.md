@@ -5,13 +5,26 @@ Train [Qwen3-30B-A3B-Base](https://huggingface.co/Qwen/Qwen3-30B-A3B-Base) with 
 1. GRPO + token score centering + MIS
 2. GSPO + sequence score centering + sequence MIS
 
-Both variants use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train_async.py --fully-async`. Two H200s train at TP=1 and EP=2. The other six H200s run three SGLang engines with TP=2 and EP=2 per engine. Each optimizer step uses 32 accepted prompts × 8 responses.
+Both variants use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train_async.py --fully-async`. Two H200s train at TP=1 and EP=2. Each optimizer step uses 32 accepted prompts × 8 responses. Training responses are capped at 8,192 tokens. Evaluation uses the 32,768-token context including the prompt. SGLang `6840aa640` reserves two positions, leaving up to 32,766 tokens for prompt and response combined.
 
-`TRAINER_EP` and `ROLLOUT_EP` independently set the trainer and SGLang expert parallelism. Both default to 2. Changing either leaves GPU allocation, engine count, and request limits unchanged.
+For this model, Miles expands `--target-modules all-linear` to attention Q/K/V/O and every expert's gate, up, and down projections. Each of the 48 layers has 128 experts with separate rank-32 adapters. The router selects eight experts per token. The router itself, embeddings, and LM head stay frozen.
 
-SGLang pairs the `triton_v2` LoRA backend with the `lora_triton` MoE runner for FP8 W8A8 rollouts. It uses an FP8 KV cache, 64-token KV pages, and a static memory fraction of `0.85`. The sampling mask holds up to 128 candidates for ties at top-k 20.
+## SGLang rollout settings
 
-`ROLLOUT_REQUESTS_PER_ENGINE` sets the Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size per engine. It defaults to 512. `ROLLOUT_CONCURRENCY` defaults to 1,536 total in-flight samples across the three engines. `ASYNC_DATA_BUFFER_CAPACITY_FACTOR` and `MAX_WEIGHT_STALENESS` both default to 8. Miles retracts in-flight generation for each weight update and broadcasts updated adapter weights after every optimizer step.
+The six rollout H200s each run one SGLang engine at TP=1 and EP=1. `ROLLOUT_EP` defaults to 1 and `ROLLOUT_TP` defaults to `ROLLOUT_EP`. Set `ROLLOUT_EP=2` to run three two-GPU engines at TP=2 and EP=2. `TRAINER_EP` independently controls training and defaults to 2.
+
+SGLang pairs the `triton_v2` LoRA backend with the `lora_triton` MoE runner for FP8 W8A8 rollouts. It uses FA3, an FP8 KV cache and 64-token KV pages. `ROLLOUT_MEM_FRACTION_STATIC` defaults to `0.90`. The sampling mask holds up to 128 candidates for ties at top-k 20.
+
+`ROLLOUT_REQUESTS_PER_ENGINE` defaults to 512 and sets the Miles client limit, SGLang request limit and maximum decode CUDA graph batch size per engine. `ROLLOUT_CONCURRENCY` defaults to the engine count times this limit, or 3,072 samples across six engines. `ASYNC_DATA_BUFFER_CAPACITY_FACTOR` and `MAX_WEIGHT_STALENESS` both default to 8. Miles retracts in-flight generation and flushes the KV cache before broadcasting updated adapter weights after each optimizer step.
+
+In a 70-second SGLang test, 512 requests per engine delivered about 14,030 output tokens/s per H200, up from 11,285 at 320. The test used continuous DAPO requests, the 8,192-token training cap, sampling support log-probabilities and a synthetic rank-32 adapter. It counted partial responses at cutoff and excluded training and weight updates.
+
+- Keep the decode graph limit equal to the request limit. At 320 active requests, a graph limit of 256 forced eager decoding. At that same load, Triton beat CuTeDSL by about 19% and prefill chunks of 4,096, 8,192 and 16,384 tokens performed within 1% on DAPO. Both scripts use 8,192.
+- Radix caching stays disabled. At 320 requests per engine, enabling it improved throughput by 1.7–2.7% with eight responses per prompt on the same engine, and by 0.1–1.1% in trials with a mid-run pause and cache flush.
+- If weight updates need more memory or Miles drops stale groups, try `ROLLOUT_REQUESTS_PER_ENGINE=256 ROLLOUT_MEM_FRACTION_STATIC=0.85`. This reached about 10,100 tokens/s per H200.
+- A single H200 held 2,028,544 KV tokens at the default memory fraction. If many evaluations approach 32K and SGLang reports KV pressure, `ROLLOUT_REQUESTS_PER_ENGINE=56` fits 56 full contexts per single-GPU engine. This also lowers training concurrency.
+
+## Setup
 
 Set up the Miles fork in the dedicated container.
 

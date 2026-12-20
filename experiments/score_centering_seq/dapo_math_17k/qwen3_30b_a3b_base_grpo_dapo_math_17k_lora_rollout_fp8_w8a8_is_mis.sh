@@ -26,11 +26,16 @@ eval_response_length=32768
 context_length=32768
 actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
-rollout_num_gpus_per_engine=2
-rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
 trainer_ep=${TRAINER_EP:-2}
-rollout_ep=${ROLLOUT_EP:-2}
+rollout_ep=${ROLLOUT_EP:-1}
+rollout_num_gpus_per_engine=${ROLLOUT_TP:-${rollout_ep}}
+case "${rollout_num_gpus_per_engine}:${rollout_ep}" in
+   1:1|2:1|2:2) ;;
+   *) echo "Expected ROLLOUT_TP:ROLLOUT_EP of 1:1, 2:1 or 2:2" >&2; exit 1 ;;
+esac
+rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
 rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
+rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 # Leave room for ties at top-k 20 within the score-centering replay buffer.
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
@@ -216,7 +221,7 @@ SGLANG_ARGS=(
    --sglang-page-size 64
    --sglang-sampling-mask-max-tokens "${sampling_support_limit}"
    --sglang-enable-fp32-lm-head
-   --sglang-mem-fraction-static 0.85
+   --sglang-mem-fraction-static "${rollout_mem_fraction_static}"
    --sglang-disable-radix-cache
    --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
