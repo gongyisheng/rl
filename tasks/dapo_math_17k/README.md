@@ -48,8 +48,10 @@ All four task scripts use `tasks.dapo_math_17k.rewards.deepscaler`.
 Training rewards correct boxed answers only when the response contains more than
 boxed results, common answer labels (such as `Answer:` or `The final answer is`),
 and formatting. Bare answers such as `Answer: \boxed{42}` receive zero training
-reward even when correct. Empty thinking tags do not bypass the gate; a derivation
-inside thinking tags or ordinary text remains eligible for correctness reward.
+reward even when correct. The gate ignores Qwen's `<|endoftext|>` and `<|im_end|>`
+markers when Miles includes them in responses. Empty thinking tags do not bypass
+the gate. A derivation inside thinking tags or ordinary text remains eligible
+for correctness reward.
 There is no minimum response length, and this narrow format check does not verify
 the reasoning or prevent filler from bypassing it.
 

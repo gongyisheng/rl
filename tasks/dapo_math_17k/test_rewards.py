@@ -1,20 +1,22 @@
 """Test correctness and answer-only gating against the installed Miles scorer."""
 
 import asyncio
-from types import SimpleNamespace
 
 import pytest
 
-from miles.rollout.rm_hub import async_rm, batched_async_rm
 from miles.rollout.filter_hub.dynamic_sampling_filters import check_reward_nonzero_std
+from miles.rollout.rm_hub import async_rm, batched_async_rm
+from miles.utils.args.custom_function import CustomFunctionConfig
+from miles.utils.args.custom_view import ImmutableNamespace
 from miles.utils.types import Sample
 
 
-ARGS = SimpleNamespace(
+ARGS = ImmutableNamespace(
     rm_type="deepscaler",
-    custom_rm_path="tasks.dapo_math_17k.rewards.deepscaler",
+    custom_rm_path=CustomFunctionConfig(path="tasks.dapo_math_17k.rewards.deepscaler"),
     reward_key="reward",
     eval_reward_key="accuracy",
+    length_penalty_coeff=0.0,
 )
 
 
@@ -57,6 +59,9 @@ def test_batch_reward():
     "response,label,accuracy,answer_only",
     [
         (r"Answer: \boxed{42}", "42", 1, 1),
+        (r"Answer: \boxed{42}<|endoftext|>", "42", 1, 1),
+        (r"Answer: \boxed{42}<|im_end|>", "42", 1, 1),
+        (r"6 * 7 = 42. Answer: \boxed{42}<|endoftext|>", "42", 1, 0),
         (r"\boxed{42}", "42", 1, 1),
         (r"Answer \boxed{41}", "42", 0, 1),
         (r"The final answer is $\boxed{\frac{1}{2}}$.", "0.5", 1, 1),
@@ -113,7 +118,7 @@ def test_answer_gate_batch_and_training_reward_selection():
 def test_length_control_uses_gate_and_preserves_accuracy(version):
     from experiments.length_control import rewards
 
-    args = SimpleNamespace(rm_type="deepscaler", reward_key=None, rollout_max_response_len=8192)
+    args = ImmutableNamespace(rm_type="deepscaler", reward_key=None, rollout_max_response_len=8192)
     samples = [
         Sample(response=r"Answer: \boxed{42}", label="42", response_length=10),
         Sample(response=r"6 * 7 = 42. Answer: \boxed{42}", label="42", response_length=4096),

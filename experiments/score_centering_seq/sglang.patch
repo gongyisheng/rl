@@ -1,0 +1,73 @@
+diff --git a/python/sglang/srt/entrypoints/http_server.py b/python/sglang/srt/entrypoints/http_server.py
+index 6d2e9cb..11e7f09 100644
+--- a/python/sglang/srt/entrypoints/http_server.py
++++ b/python/sglang/srt/entrypoints/http_server.py
+@@ -2603,14 +2603,22 @@ def _freeze_gc_after_server_warmup(server_args: ServerArgs):
+     if freeze_key:
+         freeze_headers["Authorization"] = f"Bearer {freeze_key}"
+-    try:
+-        res = requests.post(
+-            server_args.url() + "/freeze_gc",
+-            headers=freeze_headers,
+-            timeout=10,
+-            verify=ssl_verify_of(server_args),
+-        )
+-        res.raise_for_status()
+-    except requests.exceptions.RequestException:
+-        logger.warning("post-warmup freeze_gc failed", exc_info=True)
++    # Skipping warmup also skips the wait for the HTTP listener to bind.
++    deadline = time.monotonic() + 2 if get_serving().skip_server_warmup else 0
++    while True:
++        try:
++            res = requests.post(
++                server_args.url() + "/freeze_gc",
++                headers=freeze_headers,
++                timeout=10,
++                verify=ssl_verify_of(server_args),
++            )
++            res.raise_for_status()
++            return
++        except requests.exceptions.RequestException as exc:
++            if isinstance(exc, requests.ConnectionError) and time.monotonic() < deadline:
++                time.sleep(0.1)
++                continue
++            logger.warning("post-warmup freeze_gc failed", exc_info=True)
++            return
+
+
+diff --git a/python/sglang/srt/models/qwen2.py b/python/sglang/srt/models/qwen2.py
+index 1dcda8a..8fd1ff7 100644
+--- a/python/sglang/srt/models/qwen2.py
++++ b/python/sglang/srt/models/qwen2.py
+@@ -116,7 +116,13 @@ class Qwen2MLP(nn.Module):
+         forward_batch: ForwardBatch = None,
+     ) -> torch.Tensor:
+-        if isinstance(x, torch.Tensor) and (
+-            should_force_bfloat16_dense_tensor_math()
+-            or x.dtype != self.gate_up_proj.weight.dtype
++        # Dynamic FP8 projections quantize the activation and compute its scale together.
++        if (
++            isinstance(x, torch.Tensor)
++            and self.gate_up_proj.weight.dtype
++            not in (torch.float8_e4m3fn, torch.float8_e4m3fnuz)
++            and (
++                should_force_bfloat16_dense_tensor_math()
++                or x.dtype != self.gate_up_proj.weight.dtype
++            )
+         ):
+             x = x.to(self.gate_up_proj.weight.dtype)
+diff --git a/python/sglang/srt/models/qwen3.py b/python/sglang/srt/models/qwen3.py
+index 9d5c19d..612b926 100644
+--- a/python/sglang/srt/models/qwen3.py
++++ b/python/sglang/srt/models/qwen3.py
+@@ -321,5 +321,9 @@ class Qwen3Attention(nn.Module):
+         forward_batch: ForwardBatch,
+     ) -> torch.Tensor:
+-        if (
++        # Leave FP8 input scaling to the projection's quantization method.
++        if self.qkv_proj.weight.dtype not in (
++            torch.float8_e4m3fn,
++            torch.float8_e4m3fnuz,
++        ) and (
+             should_force_bfloat16_dense_tensor_math()
+             or hidden_states.dtype != self.qkv_proj.weight.dtype

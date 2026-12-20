@@ -28,8 +28,45 @@ hf download --repo-type dataset zhuzilin/dapo-math-17k --local-dir /root/dataset
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
 ```
 
-Run from the repository root. Each script stops Ray, SGLang, and Python processes before launch.
+## SGLang patch
+
+SGLang `6840aa640` casts Qwen3 attention and MLP inputs to FP8 without a scale. This fails in `apply_fp8_linear` during CUDA graph capture. [sglang.patch](sglang.patch) lets the FP8 linear layers quantize activations and compute their scales together. It also retries the startup `/freeze_gc` request for up to two seconds when Miles skips server warmup and the HTTP listener is still starting.
+
+From the RL repository root, check and apply the patch once per fresh SGLang checkout, before launching training. Set `sglang_root` to the checkout used by the training environment.
+
+```bash
+sglang_root=/sgl-workspace/sglang
+patch_file="$PWD/experiments/score_centering_seq/sglang.patch"
+git -C "$sglang_root" apply --check "$patch_file" &&
+    git -C "$sglang_root" apply "$patch_file"
+```
+
+To verify that the patch is already applied, run `git -C "$sglang_root" apply --reverse --check "$patch_file"`. To undo it after training, run `git -C "$sglang_root" apply --reverse "$patch_file"`.
+
+## Launch
+
+On a dedicated host, each script stops Ray, SGLang, and Python processes before starting Ray. To reuse a running training cluster and skip cleanup, set `RAY_API_SERVER_ADDRESS` to its Ray Jobs URL.
+
+On SkyPilot, the scripts always skip cleanup and expect a separate training cluster at `http://127.0.0.1:8265` by default. Start it once if needed, leaving SkyPilot's management cluster running.
+
+```bash
+FLASHINFER_DISABLE_VERSION_CHECK=1 PYTHONUNBUFFERED=1 ray start --head \
+    --node-ip-address 127.0.0.1 --num-gpus 8 --disable-usage-stats \
+    --port 6379 --dashboard-port 8265 --ray-client-server-port 10000 \
+    --dashboard-agent-listen-port 52367 --min-worker-port 12000 --max-worker-port 19999
+```
+
+Run all three variants sequentially from the repository root. Arguments to `run.sh` apply only to the first variant so a resumed run can be followed by fresh runs.
 
 ```bash
 bash experiments/score_centering_seq/dapo_math_17k/run.sh
+```
+
+For a short check, launch one variant directly. This runs one optimizer step on 16 responses, saves the adapter, and evaluates one response per AIME problem. The 2,048-token caps keep the check short and can truncate answers.
+
+```bash
+ROLLOUT_CONCURRENCY=96 bash experiments/score_centering_seq/dapo_math_17k/qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
+    --wandb-mode offline --debug-exit-after-rollout 1 --skip-eval-before-train \
+    --rollout-batch-size 2 --global-batch-size 16 --rollout-max-response-len 2048 \
+    --save-interval 1 --eval-interval 1 --n-samples-per-eval-prompt 1 --eval-max-response-len 2048
 ```

@@ -5,15 +5,20 @@ export GPUS_PER_NODE=8
 export PYTHONUNBUFFERED=1
 export CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 
-# for rerun the task
-pkill sglang
-ray stop --force
-sleep 5 # Wait for processes to terminate gracefully
-# Force kill any remaining processes.
-# Note: `pkill -9 python` is broad and can be risky.
-pkill -9 sglang
-pkill -9 ray
-pkill -9 python
+# Reuse a training cluster on managed hosts. SkyPilot runs its own Ray and Python services.
+if [[ -n "${SKYPILOT_RAY_NODE_IP:-}" ]]; then
+   export RAY_API_SERVER_ADDRESS=${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}
+fi
+if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
+   pkill sglang
+   ray stop --force
+   sleep 5 # Wait for processes to terminate gracefully
+   # Force kill any remaining processes.
+   # Note: `pkill -9 python` is broad and can be risky.
+   pkill -9 sglang
+   pkill -9 ray
+   pkill -9 python
+fi
 
 set -ex
 
@@ -213,10 +218,11 @@ MISC_ARGS=(
 )
 
 
-# launch the master node of ray in container
-ray start --head --node-ip-address 127.0.0.1 --num-gpus $GPUS_PER_NODE --disable-usage-stats
+if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
+   ray start --head --node-ip-address 127.0.0.1 --num-gpus $GPUS_PER_NODE --disable-usage-stats
+fi
 
-ray job submit --address="http://127.0.0.1:8265" \
+ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
    --working-dir "${REPO_ROOT}" \
    --runtime-env-json='{
      "env_vars": {

@@ -56,7 +56,8 @@ def is_answer_only(response: str) -> bool:
         return False
     outside.append(response[cursor:])
     remainder = "".join(outside)
-    for marker in ("<think>", "</think>", "###Response", "<|open|>response<|sep|>"):
+    # Miles session rollouts can retain Qwen's end-of-text or end-of-turn token.
+    for marker in ("<think>", "</think>", "###Response", "<|open|>response<|sep|>", "<|endoftext|>", "<|im_end|>"):
         remainder = remainder.replace(marker, "")
     remainder = re.sub(r"\b(?:the\s+)?(?:final\s+)?answer(?:\s+is)?\b", "", remainder, flags=re.IGNORECASE)
     return all(char.isspace() or char in r".,:;!?$\()[]{}*_`#" for char in remainder)
