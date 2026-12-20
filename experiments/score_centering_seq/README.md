@@ -5,11 +5,11 @@ Train Qwen3-4B-Base with LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/READM
 1. GRPO + token score centering + MIS
 2. GSPO + sequence score centering + sequence MIS
 
-All runs use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with fully asynchronous training on eight H200s at TP=1. Two GPUs train and six run SGLang with FP8 W8A8 and an FP8 KV cache.
+Both variants use [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train.py --colocate`. All eight H200s alternate between rollout and training at TP=1. Each rollout collects 32 accepted prompts × 8 responses for one optimizer step. SGLang keeps a copy of the frozen FP8 base in host memory so Miles only sends updated LoRA weights before the next rollout.
 
-Each engine uses 64-token KV pages and up to 512 concurrent requests. `ROLLOUT_REQUESTS_PER_ENGINE` sets the Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size together. `ROLLOUT_CONCURRENCY` overrides the total in-flight sample budget, which defaults to 6 × 512 = 3,072. The sampling mask holds up to 128 candidates to accommodate ties at top-k 20.
+Each GPU runs one SGLang engine with FP8 W8A8, an FP8 KV cache, and 64-token KV pages. The static memory fraction is `0.75` to leave room for the trainer. `ROLLOUT_REQUESTS_PER_ENGINE` sets the per-engine Miles client limit, SGLang request limit, and maximum decode CUDA graph batch size together. It defaults to 512. The sampling mask holds up to 128 candidates to accommodate ties at top-k 20.
 
-On one H200 per engine, these defaults improved SGLang throughput from 14,107 to 16,090 output tokens/s (+14%) for 3,072 DAPO requests with output lengths from 256 to 768 tokens. The comparison used a saved rank-32 adapter, sampling support log probabilities, and four pauses with retraction to simulate weight updates. Larger batches of 768 and 1,024 requests decoded faster without pauses but took longer to finish this workload. Training throughput depends on the response lengths and update frequency.
+An earlier SGLang benchmark on one H200 per engine measured a throughput increase from 14,107 to 16,090 output tokens/s (+14%) for 3,072 DAPO requests with output lengths from 256 to 768 tokens. The comparison used a saved rank-32 adapter, sampling support log probabilities, and four pauses with retraction to simulate weight updates. Larger batches of 768 and 1,024 requests decoded faster without pauses but took longer to finish this workload. The benchmark did not measure colocated training throughput.
 
 Set up the Miles fork in the dedicated container.
 
@@ -59,7 +59,7 @@ bash experiments/score_centering_seq/dapo_math_17k/run.sh
 For a short check, launch one variant directly. This runs one optimizer step on 16 responses, saves the adapter, and evaluates one response per AIME problem. The 2,048-token caps keep the check short and can truncate answers.
 
 ```bash
-ROLLOUT_CONCURRENCY=96 bash experiments/score_centering_seq/dapo_math_17k/qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
+bash experiments/score_centering_seq/dapo_math_17k/qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
     --wandb-mode offline --debug-exit-after-rollout 1 --skip-eval-before-train \
     --rollout-batch-size 2 --global-batch-size 16 --rollout-max-response-len 2048 \
     --save-interval 1 --eval-interval 1 --n-samples-per-eval-prompt 1 --eval-max-response-len 2048

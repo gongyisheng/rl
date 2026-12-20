@@ -24,14 +24,9 @@ learning_rate=1e-5
 response_length=8192
 eval_response_length=32768
 context_length=32768
-rollout_num_gpus=6
 rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
 # Leave room for ties at top-k 20 within the score-centering replay buffer.
 sampling_support_limit=128
-# Each rollout GPU runs one engine.
-ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_gpus * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-8}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-8}
 dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
 PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
 if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then
@@ -63,20 +58,7 @@ LORA_ARGS=(
    --lora-alpha 32
    --lora-dropout 0.0
    --target-modules "all-linear"
-)
-
-ASYNC_ARGS=(
-   --fully-async
-   --async-max-concurrent-samples "${ROLLOUT_CONCURRENCY}"
-   --async-data-buffer-capacity-factor "${ASYNC_DATA_BUFFER_CAPACITY_FACTOR}"
-   --rollout-submission-granularity sample
-   --max-weight-staleness "${MAX_WEIGHT_STALENESS}"
-   --async-unused-samples-handler drop
-   --update-weights-interval 1
-   --pause-generation-mode retract
-   --update-weight-transfer-mode broadcast
-   --update-weight-buffer-size 268435456
-   --check-lora-weight-equal
+   --lora-base-cpu-backup
 )
 
 SESSION_ARGS=(
@@ -199,7 +181,7 @@ SGLANG_ARGS=(
    --sglang-page-size 64
    --sglang-sampling-mask-max-tokens "${sampling_support_limit}"
    --sglang-enable-fp32-lm-head
-   --sglang-mem-fraction-static 0.85
+   --sglang-mem-fraction-static 0.75
    --sglang-disable-radix-cache
    --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
@@ -216,6 +198,8 @@ MISC_ARGS=(
    --accumulate-allreduce-grads-in-fp32
    --attention-softmax-in-fp32
    --attention-backend flash
+   --update-weight-buffer-size 268435456
+   --check-lora-weight-equal
 )
 
 if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
@@ -238,11 +222,11 @@ ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
         "NVTE_FLASH_ATTN_V4": "0"
      }
    }' \
-   -- python3 "${MILES_ROOT}/train_async.py" \
+   -- python3 "${MILES_ROOT}/train.py" \
    --actor-num-nodes 1 \
-   --actor-num-gpus-per-node 2 \
-   --num-gpus-per-node $GPUS_PER_NODE \
-   --rollout-num-gpus "${rollout_num_gpus}" \
+   --actor-num-gpus-per-node "$GPUS_PER_NODE" \
+   --num-gpus-per-node "$GPUS_PER_NODE" \
+   --colocate \
    --calculate-per-token-loss \
    "${MODEL_ARGS[@]}" \
    "${CKPT_ARGS[@]}" \
@@ -254,7 +238,6 @@ ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
    "${EVAL_ARGS[@]}" \
    "${SGLANG_ARGS[@]}" \
    "${MISC_ARGS[@]}" \
-   "${ASYNC_ARGS[@]}" \
    "${SESSION_ARGS[@]}" \
    "${DATA_ARGS[@]}" \
    "${ROLLOUT_ARGS[@]}" \
