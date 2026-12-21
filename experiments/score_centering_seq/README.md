@@ -5,13 +5,13 @@ Train [Qwen3-4B-Base](https://huggingface.co/Qwen/Qwen3-4B-Base) or [Qwen3-30B-A
 1. GRPO + token score centering + MIS
 2. GSPO + sequence score centering + sequence MIS
 
-Each run uses [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train_async.py --fully-async` for 250 optimizer steps. Two H200s train at TP=1 while six generate rollouts. Each step uses 32 accepted prompts × 8 responses. Training responses are capped at 8,192 tokens. Evaluation uses the 32,768-token context including the prompt. SGLang `6840aa640` reserves two positions, leaving up to 32,766 tokens for prompt and response combined.
+Each run uses [Miles `feat/seqsc`](https://github.com/gongyisheng/miles/tree/feat/seqsc) with `train_async.py --fully-async` for 500 optimizer steps. Two H200s train at TP=1 while six generate rollouts. Each step uses 32 accepted prompts × 8 responses. Training responses are capped at 8,192 tokens. Evaluation uses the 32,768-token context including the prompt. SGLang `6840aa640` reserves two positions, leaving up to 32,766 tokens for prompt and response combined.
 
 ## SGLang rollout settings
 
 By default, each rollout GPU runs one SGLang engine at TP=1 and EP=1. Both models use FP8 W8A8 rollouts, FA3, an FP8 KV cache and 64-token KV pages. The sampling mask holds up to 128 candidates for ties at top-k 20. The 4B runs use a static memory fraction of `0.85`.
 
-`ROLLOUT_REQUESTS_PER_ENGINE` defaults to 512 and sets the Miles client limit, SGLang request limit and maximum decode CUDA graph batch size per engine. `ROLLOUT_CONCURRENCY` defaults to the engine count times this limit, or 3,072 samples across six engines. `ASYNC_DATA_BUFFER_CAPACITY_FACTOR` and `MAX_WEIGHT_STALENESS` both default to 4 for 4B and 8 for 30B. Miles retracts in-flight generation and flushes the KV cache before broadcasting updated adapter weights after each optimizer step.
+`ROLLOUT_REQUESTS_PER_ENGINE` defaults to 512 and sets the Miles client limit, SGLang request limit and maximum decode CUDA graph batch size per engine. `ROLLOUT_CONCURRENCY` defaults to the engine count times this limit, or 3,072 samples across six engines. `ASYNC_DATA_BUFFER_CAPACITY_FACTOR` and `MAX_WEIGHT_STALENESS` each default to 64 for both models. Miles retracts in-flight generation and flushes the KV cache before broadcasting updated adapter weights after each optimizer step.
 
 ### 30B LoRA and rollout tuning
 

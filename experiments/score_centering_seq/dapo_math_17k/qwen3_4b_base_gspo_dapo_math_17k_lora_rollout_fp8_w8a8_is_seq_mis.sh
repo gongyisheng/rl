@@ -19,7 +19,7 @@ fi
 
 set -ex
 
-num_steps=250
+num_steps=500
 learning_rate=5e-6
 response_length=8192
 eval_response_length=32768
@@ -30,8 +30,8 @@ rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
 sampling_support_limit=128
 # Each rollout GPU runs one engine.
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_gpus * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-4}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-4}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-64}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-64}
 dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
 PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
 if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then

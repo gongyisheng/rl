@@ -19,7 +19,7 @@ fi
 
 set -ex
 
-num_steps=250
+num_steps=500
 learning_rate=1e-5
 response_length=8192
 eval_response_length=32768
@@ -39,8 +39,8 @@ rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 # Leave room for ties at top-k 20 within the score-centering replay buffer.
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-8}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-8}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-64}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-64}
 dapo_prompt_data=/root/datasets/dapo-math-17k/dapo-math-17k.jsonl
 PROMPT_DATA=${PROMPT_DATA:-${dapo_prompt_data}}
 if [[ "${PROMPT_DATA}" == "${dapo_prompt_data}" ]]; then
