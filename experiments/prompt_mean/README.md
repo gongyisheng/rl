@@ -25,9 +25,11 @@ hf download incoai/Qwen3.6-35B-A3B-DFlash2 --local-dir /root/models/Qwen3.6-35B-
 wandb login
 ```
 
-From the RL repository root, apply the [Megatron Bridge patch](megatron_bridge.patch) once per fresh training environment. It lets BF16 grouped LoRA reuse expert inputs when they need no padding. The commands below target the installed Bridge package (`0.7.0+a0c6d6e0` on the H200 cluster).
+From the RL repository root, prepare a copy of AIME with DAPO’s boxed-answer instructions so DeepScaler can grade the final answers. Apply the [Megatron Bridge patch](megatron_bridge.patch) once per fresh training environment. It lets BF16 grouped LoRA reuse expert inputs when they need no padding. The commands below target the installed Bridge package (`0.7.0+a0c6d6e0` on the H200 cluster).
 
 ```bash
+python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
+
 bridge_root=$(python3 -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec("megatron.bridge").origin).resolve().parents[2])')
 patch_file="$PWD/experiments/prompt_mean/megatron_bridge.patch"
 if ! git -C "$bridge_root" apply -p2 --reverse --check "$patch_file" 2>/dev/null; then

@@ -109,7 +109,7 @@ ROLLOUT_ARGS=(
 EVAL_ARGS=(
    --eval-reward-key accuracy
    --eval-interval 10
-   --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.jsonl
+   --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
    --eval-input-key prompt
    --eval-label-key label
    --n-samples-per-eval-prompt 16
