@@ -27,15 +27,9 @@ response_length=8192
 context_length=32768
 actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
-trainer_ep=${TRAINER_EP:-1}
-rollout_ep=${ROLLOUT_EP:-1}
-rollout_num_gpus_per_engine=${ROLLOUT_TP:-${rollout_ep}}
-case "${rollout_num_gpus_per_engine}:${rollout_ep}" in
-   1:1|2:1|2:2) ;;
-   *) echo "Expected ROLLOUT_TP:ROLLOUT_EP of 1:1, 2:1 or 2:2" >&2; exit 1 ;;
-esac
+rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-512}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-608}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
@@ -67,7 +61,6 @@ LORA_ARGS=(
    --lora-alpha 32
    --lora-dropout 0.0
    --target-modules "all-linear"
-   --experts-shared-outer-loras
 )
 
 ASYNC_ARGS=(
@@ -84,22 +77,13 @@ ASYNC_ARGS=(
    --check-lora-weight-equal
 )
 
-SESSION_ARGS=(
-   --use-distributed-post
-   --use-session-server v2
-   --session-server-workers 8
-   --session-fit-max-seq-len
-   --tito-model qwen35
-   --custom-generate-function-path miles.rollout.generate_hub.agentic_tool_call.generate
-   --custom-agent-function-path experiments.score_centering.rollout.run_agent
-   --custom-agent-function-mode inline
-)
-
 ROLLOUT_ARGS=(
+   --use-distributed-post
    --save-debug-rollout-data "${rollout_run_dir}/rollout_{rollout_id}.pt"
    --prompt-data /root/datasets/dapo-math-17k/dapo-math-17k.jsonl
    --input-key prompt
    --label-key label
+   --apply-chat-template
    --rollout-shuffle
    --balance-data
    --rollout-seed 42
@@ -136,7 +120,7 @@ PERF_ARGS=(
    --tensor-model-parallel-size 1
    --pipeline-model-parallel-size 1
    --context-parallel-size 1
-   --expert-model-parallel-size "${trainer_ep}"
+   --expert-model-parallel-size 1
    --expert-tensor-parallel-size 1
 
    --seq-length "${context_length}"
@@ -200,13 +184,14 @@ SGLANG_ARGS=(
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
    --rollout-num-gpus-per-engine "${rollout_num_gpus_per_engine}"
-   --sglang-ep-size "${rollout_ep}"
+   --sglang-ep-size 1
    --sglang-context-length "${context_length}"
    --sglang-json-model-override-args '{"language_model_only": true}'
    --sglang-reasoning-parser qwen3
    --sglang-tool-call-parser qwen3_coder
    --sglang-lora-backend triton_v2
    --sglang-moe-runner-backend lora_triton
+   --sglang-max-loras-per-batch 1
    --sglang-max-lora-rank "${lora_rank}"
    --sglang-attention-backend fa3
    --sglang-page-size 64
@@ -218,7 +203,7 @@ SGLANG_ARGS=(
    --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
    --sglang-cuda-graph-max-bs-decode "${rollout_requests_per_engine}"
-   --sglang-chunked-prefill-size 8192
+   --sglang-chunked-prefill-size 4096
 )
 
 MISC_ARGS=(
@@ -268,6 +253,5 @@ ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
    "${SGLANG_ARGS[@]}" \
    "${MISC_ARGS[@]}" \
    "${ASYNC_ARGS[@]}" \
-   "${SESSION_ARGS[@]}" \
    "${ROLLOUT_ARGS[@]}" \
    "$@"

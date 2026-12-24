@@ -9,7 +9,17 @@ Both runs use GRPO with score centering and masked importance sampling (0.5–5.
 
 Each run takes 500 steps with 32 prompts × 8 responses per step. As in the [30B reference](../score_centering_seq/README.md), two GPUs train and six generate rollouts asynchronously. Training uses BF16 weights and [unpacked microbatches of one](https://github.com/gongyisheng/miles/blob/feat/prompt-mean-loss/scripts/run_qwen3_5_35b_a3b_lora.py). SGLang uses the [official FP8 checkpoint](https://huggingface.co/Qwen/Qwen3.5-35B-A3B-FP8) for rollouts.
 
-Training and rollout both default to EP 1. The async buffer capacity factor and maximum weight staleness both default to 16. Each variant logs to a separate group in the `prompt-mean-loss` W&B project.
+Training and rollout both use TP 1 and EP 1. The async buffer capacity factor and maximum weight staleness both default to 16. Each variant logs to a separate group in the `prompt-mean-loss` W&B project.
+
+Each routed expert has its own rank-32 LoRA matrices. Checkpoints with shared outer matrices are incompatible. Miles uses single-turn generation with the checkpoint's chat template. It produced the same prompt tokens as Qwen3.5 TITO on all 17,398 DAPO and 30 AIME problems.
+
+## SGLang rollouts
+
+Each H200 serves one adapter with 4,096-token prefill chunks. `ROLLOUT_REQUESTS_PER_ENGINE` defaults to 608 and sets the client, running request, recurrent state and decode graph limits together. Six engines allow 3,648 in-flight samples by default.
+
+In a 210-second DAPO benchmark on SGLang `6840aa6`, median decode throughput rose from 10,474 to 11,157 tokens/s per H200 compared with 512 requests, eight adapter slots and 8,192-token prefill chunks. Both configurations used a synthetic per-expert adapter and recorded sampling probabilities. The measurement excludes warmup, training and weight updates.
+
+At 768 requests, decoding was faster but the KV cache held only 5,573 tokens per request on average. At 608 it held 8,694, enough for a typical prompt plus the 8,192-token response cap. A separate stress test completed all 608 requests with zero retractions using DAPO prompts extended by 7,936 input tokens and 256 generated tokens each.
 
 ## Run
 
