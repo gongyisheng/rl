@@ -10,6 +10,15 @@
 - Diff each new script against its task baseline.
 - Validate every new or modified `.sh` script with `bash -n` without launching training.
 
+# Experiment READMEs
+
+Use [prompt mean](experiments/prompt_mean/README.md) as the example. Keep each experiment's `README.md` focused on what it tests and how to run it.
+
+- Start with a descriptive title and one short paragraph. Name the task, model, training method and evaluation metric. Explain what changes between variants in plain language.
+- In `## Setup`, state the GPU requirements and how training and rollouts split the GPUs. Link to the required Miles fork and branch. Show how to clone it or switch an existing checkout to that branch. Include commands to download the required datasets and checkpoints to the paths the scripts use, plus any required login.
+- In `## Run`, give the launch command from the repository root. Mention variant order, step count, how extra arguments are forwarded and any process cleanup that could affect other jobs.
+- Use copyable Bash blocks and keep commands in sync with the scripts. Leave out parameter tables, tuning history, benchmark results and troubleshooting notes unless requested.
+
 # Rules
 
 - Name training scripts `<model>_<algo>_<task>[_<variant>...].sh`, using lowercase fields separated by underscores. Full-parameter training is implicit: omit `full` from script and W&B names. Include `lora` in both for LoRA runs and put parameter values last, e.g. `lora_lr_1e-5`.
@@ -18,7 +27,6 @@
 - Do not save checkpoints for full-parameter RL runs; omit checkpoint-saving arguments and checkpoint output-directory setup.
 - Use distinct W&B groups for each variant and distinct checkpoint directories when checkpoint saving is enabled.
 - Keep each task's `README.md` launch commands and configuration summary in sync with its scripts.
-- Keep each experiment's `README.md` simple: describe the idea to test and the task to test it on. Detailed baselines, setup tables, launch commands, and results or notes are optional.
 - In every training script, after the shebang use this order: environment exports, process cleanup, `set -ex`, argument and path setup, then launch:
 
   ```bash
