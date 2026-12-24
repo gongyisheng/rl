@@ -44,7 +44,7 @@ Both variants use the Qwen3.6 chat template for DAPO training and AIME evaluatio
 
 The two trainer GPUs split the experts. Miles uses `max_tokens_per_gpu` to pack training microbatches with a budget of 24,576 tokens per GPU, including prompts. The separate `response_length` setting caps training responses at 20,480 tokens. Evaluation uses the full 32,768-token context, including the prompt. Each optimizer step uses 32 prompts with eight responses each. The trainer sends updated LoRA weights to the rollout engines every five optimizer steps.
 
-From the RL repository root, run token mean followed by prompt mean for 500 steps each. Extra arguments apply only to token mean. Outside SkyPilot, the scripts stop Ray, SGLang and Python processes unless `RAY_API_SERVER_ADDRESS` is set.
+From the RL repository root, run token mean followed by prompt mean for 100 steps each. Extra arguments apply only to token mean. Outside SkyPilot, the scripts stop Ray, SGLang and Python processes unless `RAY_API_SERVER_ADDRESS` is set.
 
 ```bash
 bash experiments/prompt_mean/dapo_math_17k/run.sh
