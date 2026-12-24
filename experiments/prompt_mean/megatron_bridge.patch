@@ -1,0 +1,52 @@
+diff --git a/src/megatron/bridge/peft/utils.py b/src/megatron/bridge/peft/utils.py
+--- a/src/megatron/bridge/peft/utils.py
++++ b/src/megatron/bridge/peft/utils.py
+@@ -2518,21 +2518,30 @@ class GroupedExpertLinearAdapter(nn.Module):
+
+-        active_expert_indices = []
+-        grouped_inputs = []
+-        padded_splits = []
+-        pad_lengths = []
+-        grouped_padding_multiple = math.lcm(expert_tp_size, 16) if use_te_fp8 else expert_tp_size
+-        start = 0
+-        for expert_idx, split_size in enumerate(expert_splits):
+-            if split_size == 0:
+-                continue
+-            expert_input = x.narrow(0, start, split_size)
+-            start += split_size
+-            expert_input, pad_len = pad_seq_to_mult(expert_input, grouped_padding_multiple)
+-            active_expert_indices.append(expert_idx)
+-            grouped_inputs.append(expert_input)
+-            padded_splits.append(expert_input.shape[0])
+-            pad_lengths.append(pad_len)
+-
+-        grouped_input = grouped_inputs[0] if len(grouped_inputs) == 1 else torch.cat(grouped_inputs, dim=0)
++        # With no padding, the nonempty expert slices already partition x in order.
++        # Rejoining individual narrow views makes backward scatter a full-sized
++        # input gradient for each expert. Keep zero-token experts out of the GEMMs.
++        if use_grouped_mm and expert_tp_size == 1 and not self.config.cpu_offloading:
++            active_expert_indices = [idx for idx, count in enumerate(expert_splits) if count]
++            padded_splits = [expert_splits[idx] for idx in active_expert_indices]
++            pad_lengths = [0] * len(padded_splits)
++            grouped_input = x
++        else:
++            active_expert_indices = []
++            grouped_inputs = []
++            padded_splits = []
++            pad_lengths = []
++            grouped_padding_multiple = math.lcm(expert_tp_size, 16) if use_te_fp8 else expert_tp_size
++            start = 0
++            for expert_idx, split_size in enumerate(expert_splits):
++                if split_size == 0:
++                    continue
++                expert_input = x.narrow(0, start, split_size)
++                start += split_size
++                expert_input, pad_len = pad_seq_to_mult(expert_input, grouped_padding_multiple)
++                active_expert_indices.append(expert_idx)
++                grouped_inputs.append(expert_input)
++                padded_splits.append(expert_input.shape[0])
++                pad_lengths.append(pad_len)
++
++            grouped_input = grouped_inputs[0] if len(grouped_inputs) == 1 else torch.cat(grouped_inputs, dim=0)
+         if self.config.cpu_offloading and self.config.cpu_offloading_activations:
+             grouped_input.activation_offloading = True

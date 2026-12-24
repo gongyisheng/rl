@@ -19,24 +19,25 @@ fi
 
 set -ex
 
-loss_aggregation_level=prompt
+loss_aggregation_level=token
 num_steps=500
 learning_rate=1e-5
 lora_rank=32
-response_length=8192
+response_length=20480
+max_tokens_per_gpu=24576
 context_length=32768
 actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
 rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-608}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-64}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
 ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-16}
 MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-16}
 
-run_name="qwen35_35b_a3b_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
+run_name="qwen36_35b_a3b_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/prompt_mean/dapo_math_17k/${run_name}/${run_timestamp}"
 
@@ -46,11 +47,11 @@ ckpt_run_dir="${ckpt_base_dir}/${run_timestamp}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3.5-35B-A3B_lora")" || exit 1
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3.6-35B-A3B_lora")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
-   --hf-checkpoint /root/models/Qwen3.5-35B-A3B/
+   --hf-checkpoint /root/models/Qwen3.6-35B-A3B/
    --megatron-to-hf-mode bridge
    --save "${ckpt_run_dir}"
    --save-interval 10
@@ -70,7 +71,7 @@ ASYNC_ARGS=(
    --rollout-submission-granularity sample
    --max-weight-staleness "${MAX_WEIGHT_STALENESS}"
    --async-unused-samples-handler drop
-   --update-weights-interval 1
+   --update-weights-interval 5
    --pause-generation-mode retract
    --update-weight-transfer-mode broadcast
    --update-weight-buffer-size 268435456
@@ -120,13 +121,14 @@ PERF_ARGS=(
    --tensor-model-parallel-size 1
    --pipeline-model-parallel-size 1
    --context-parallel-size 1
-   --expert-model-parallel-size 1
+   --expert-model-parallel-size 2
    --expert-tensor-parallel-size 1
 
    --seq-length "${context_length}"
    --max-position-embeddings "${context_length}"
-   --qkv-format bshd
-   --micro-batch-size 1
+   --qkv-format thd
+   --use-dynamic-batch-size
+   --max-tokens-per-gpu "${max_tokens_per_gpu}"
    --log-probs-chunk-size 512
    --recompute-granularity full
    --recompute-method uniform
@@ -171,7 +173,7 @@ WANDB_ARGS=(
 sglang_config="$(base64 -w0 <<EOF
 sglang:
   - name: default
-    model_path: /root/models/Qwen3.5-35B-A3B-FP8
+    model_path: /root/models/Qwen3.6-35B-A3B-FP8
     update_weights: true
     server_groups:
       - worker_type: regular
@@ -181,6 +183,14 @@ EOF
 SGLANG_ARGS=(
    --sglang-config "base64:${sglang_config}"
    --sglang-quantization fp8
+   # SGLang uses DFLASH for the DFlash2 draft and selector.
+   --sglang-speculative-algorithm DFLASH
+   --sglang-speculative-draft-model-path /root/models/Qwen3.6-35B-A3B-DFlash2
+   --sglang-speculative-draft-model-quantization unquant
+   --sglang-speculative-draft-kv-cache-dtype bf16
+   --sglang-speculative-num-draft-tokens 8
+   --sglang-speculative-accept-threshold-single 1.0
+   --sglang-speculative-accept-threshold-acc 1.0
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
    --rollout-num-gpus-per-engine "${rollout_num_gpus_per_engine}"
