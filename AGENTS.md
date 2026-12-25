@@ -1,11 +1,11 @@
 # Repository Structure
 
 - `experiments/<experiment>/`: experiment variants and parameter sweeps.
-- `tasks/<task>/`: one folder per standard task, such as `search-r1` or `retool`.
+- `tasks/<task>/` contains the task README and shared code. Group training scripts under `tasks/<task>/<hardware>/` using `1xpro_6000` or `8xh200`.
 
 # Experiment Scripts
 
-- Before creating an experiment script, read the matching `tasks/<task>/` training script and `README.md`. Use the same model, algorithm, and full/LoRA mode as the canonical starting configuration; when the experiment changes one of these, use the closest relevant task baseline. Start from that task script, retaining its argument groups, launch layout, and unchanged settings rather than copying another experiment.
+- Before creating an experiment script, read `tasks/<task>/README.md` and the matching training script in `tasks/<task>/<hardware>/`. Use the same model, algorithm, and full/LoRA mode as the canonical starting configuration. If the experiment changes one of these or the target hardware has no matching script, use the closest relevant task baseline. Start from that task script, retaining its argument groups, launch layout, and unchanged settings rather than copying another experiment.
 - Change only experiment parameters, required dependent settings, and variant-specific names, output paths, and W&B identities. Define every swept value once and reuse it consistently.
 - Diff each new script against its task baseline.
 - Validate every new or modified `.sh` script with `bash -n` without launching training.

@@ -1,44 +1,20 @@
 # GSM8K
 
-Train Qwen2.5-3B with DAPO to solve GSM8K math problems. Set up the [container](../../README.md#environment), then run these commands from the repository root inside it.
-
-## Dataset
-
-```bash
-hf download --repo-type dataset zhuzilin/gsm8k --local-dir /root/datasets/gsm8k
-```
+Train Qwen2.5-3B with GRPO, score centering and masked importance sampling (0.5–5.0). Training and rollouts share one RTX PRO 6000 for 250 steps. Miles evaluates GSM8K test accuracy every five steps.
 
 ## Setup
 
+Complete the [RTX PRO 6000 setup](../README.md#rtx-pro-6000-setup), then run from the repository root inside the container.
+
 ```bash
-# codex
-curl -fsSL https://chatgpt.com/codex/install.sh | sh
-
-# env
-TE_SITE_PACKAGES="$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-MAX_JOBS=4 CPATH="${TE_SITE_PACKAGES}/nvidia/cudnn/include:${TE_SITE_PACKAGES}/nvidia/nccl/include${CPATH:+:${CPATH}}" python -m pip install --upgrade --no-cache-dir --no-build-isolation --no-deps "transformer_engine==2.18.0" "transformer_engine_cu13==2.18.0" "transformer_engine_torch==2.18.0"
-
+hf download --repo-type dataset zhuzilin/gsm8k --local-dir /root/datasets/gsm8k
+hf download Qwen/Qwen2.5-3B --local-dir /root/models/Qwen2.5-3B
 wandb login
 ```
 
-## Training
+## Run
 
-Training sets `WANDB_CONSOLE=off` and `WANDB_X_DISABLE_STATS=true` to disable console capture and system metrics. W&B still logs training and evaluation metrics.
+Choose one command on a dedicated host. Startup stops Ray and kills SGLang and Python processes. Both runs save debug rollouts without model checkpoints.
 
-### Qwen2.5 3B
-
-```bash
-hf download Qwen/Qwen2.5-3B --local-dir /root/models/Qwen2.5-3B
-```
-
-LoRA fine-tuning (trainer offloaded to CPU during rollout generation):
-
-```bash
-bash tasks/gsm8k/qwen25_3b_dapo_gsm8k_lora.sh
-```
-
-Full fine-tuning:
-
-```bash
-bash tasks/gsm8k/qwen25_3b_dapo_gsm8k.sh
-```
+- **LoRA** `bash tasks/gsm8k/1xpro_6000/qwen25_3b_dapo_gsm8k_lora.sh`
+- **Full** `bash tasks/gsm8k/1xpro_6000/qwen25_3b_dapo_gsm8k.sh`

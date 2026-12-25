@@ -17,18 +17,16 @@ pkill -9 python
 
 set -ex
 
-rollout_run_dir="/data/rollouts/dapo_math_17k/qwen3_4b_dapo_dapo_math_17k/$(date -u +%Y%m%dT%H%M%S%N)"
-# Reuse scratch after process cleanup so Miles can reclaim files from interrupted runs.
-offload_run_dir="/data/offload/dapo_math_17k/qwen3_4b_dapo_dapo_math_17k/current"
+rollout_run_dir="/data/rollouts/dapo_math_17k/qwen25_3b_dapo_dapo_math_17k/$(date -u +%Y%m%dT%H%M%S%N)"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../.." && pwd)"
+REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3-4B")" || exit 1
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen2.5-3B")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
-   --hf-checkpoint /root/models/Qwen3-4B-Base/
+   --hf-checkpoint /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
 )
 
@@ -37,6 +35,7 @@ ROLLOUT_ARGS=(
    --prompt-data /root/datasets/dapo-math-17k/dapo-math-17k.jsonl
    --input-key prompt
    --label-key label
+   --apply-chat-template
    --rollout-shuffle
    --balance-data
    --rollout-seed 42
@@ -46,9 +45,7 @@ ROLLOUT_ARGS=(
    --num-rollout 250
    --rollout-batch-size 32
    --n-samples-per-prompt 8
-   --rollout-max-response-len 16384
-   # Qwen3-4B-Base's context window includes both prompt and response (also used by eval).
-   --rollout-max-context-len 32768
+   --rollout-max-response-len 8192
    --rollout-temperature 1
    --rollout-top-p 0.95
    --rollout-top-k 32
@@ -61,11 +58,10 @@ ROLLOUT_ARGS=(
 
 EVAL_ARGS=(
    --eval-reward-key accuracy
-   --eval-interval 10
+   --eval-interval 5
    --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.jsonl
    --n-samples-per-eval-prompt 16
-   --eval-max-response-len 32768
-   --eval-temperature 1
+   --eval-max-response-len 16384
    --eval-top-p 0.95
    --eval-top-k 32
 )
@@ -82,19 +78,12 @@ PERF_ARGS=(
    --use-dynamic-batch-size
    --max-tokens-per-gpu 8192
    --log-probs-max-tokens-per-gpu 8192
-   # Bound vocabulary-sized temporary tensors for long responses.
-   --log-probs-chunk-size 512
    # Activation Checkpointing
    --recompute-granularity full
    --recompute-method uniform
    --recompute-num-layers 1
 
-   # Leave GPU memory for long rollouts without a full host-RAM copy.
-   --offload-train
-   --offload-train-target disk
-   --offload-train-disk-dir "${offload_run_dir}"
-   # Keep Adam state off GPU after the first update as well.
-   --stream-optimizer-state-to-disk
+   --no-offload-train
 )
 
 GRPO_ARGS=(
@@ -125,14 +114,14 @@ WANDB_ARGS=(
    --use-wandb
    --wandb-host https://wandb.ai/
    --wandb-project rl-dapo-math-17k
-   --wandb-group qwen3-4B-base-dapo-dapo-math-17k
+   --wandb-group qwen2.5-3B-dapo-dapo-math-17k
    --disable-wandb-random-suffix
 )
 
 SGLANG_ARGS=(
    --rollout-num-gpus-per-engine 1
-   --sglang-mem-fraction-static 0.75
-   --sglang-max-running-requests 32
+   --sglang-mem-fraction-static 0.4
+   --sglang-max-running-requests 256
    --sglang-cuda-graph-max-bs-decode 256
    --sglang-chunked-prefill-size 2048
 )
