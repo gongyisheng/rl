@@ -5,7 +5,7 @@ export WANDB_X_DISABLE_STATS=true
 set -euo pipefail
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-for loss_aggregation_level in token prompt; do
+for loss_aggregation_level in token prompt rollout; do
    bash "${script_dir}/qwen36_35b_a3b_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean.sh" "$@"
    # Resume arguments belong to the first run only.
    set --
