@@ -37,18 +37,18 @@ ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requ
 ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-16}
 MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-16}
 
-run_name="qwen36_35b_a3b_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
+run_name="qwen35_35b_a3b_base_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/prompt_mean/dapo_math_17k/${run_name}/${run_timestamp}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3.6-35B-A3B_lora")" || exit 1
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3.5-35B-A3B_lora")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
-   --hf-checkpoint /root/models/Qwen3.6-35B-A3B/
+   --hf-checkpoint /root/models/Qwen3.5-35B-A3B-Base/
    --megatron-to-hf-mode bridge
 )
 
@@ -164,36 +164,14 @@ WANDB_ARGS=(
    --disable-wandb-random-suffix
 )
 
-# Keep the serving base in FP8 while broadcasting LoRA updates from the BF16 trainer.
-sglang_config="$(base64 -w0 <<EOF
-sglang:
-  - name: default
-    model_path: /root/models/Qwen3.6-35B-A3B-FP8
-    update_weights: true
-    server_groups:
-      - worker_type: regular
-        num_gpus: ${rollout_num_gpus}
-EOF
-)"
 SGLANG_ARGS=(
-   --sglang-config "base64:${sglang_config}"
-   --sglang-quantization fp8
-   # SGLang uses DFLASH for the DFlash2 draft and selector.
-   --sglang-speculative-algorithm DFLASH
-   --sglang-speculative-draft-model-path /root/models/Qwen3.6-35B-A3B-DFlash2
-   --sglang-speculative-draft-model-quantization unquant
-   --sglang-speculative-draft-kv-cache-dtype bf16
-   --sglang-speculative-num-draft-tokens 8
-   --sglang-speculative-accept-threshold-single 1.0
-   --sglang-speculative-accept-threshold-acc 1.0
+   --sglang-dtype bfloat16
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
    --rollout-num-gpus-per-engine "${rollout_num_gpus_per_engine}"
    --sglang-ep-size 1
    --sglang-context-length "${context_length}"
    --sglang-json-model-override-args '{"language_model_only": true}'
-   --sglang-reasoning-parser qwen3
-   --sglang-tool-call-parser qwen3_coder
    --sglang-lora-backend triton_v2
    --sglang-moe-runner-backend lora_triton
    --sglang-max-loras-per-batch 1
@@ -223,7 +201,7 @@ MISC_ARGS=(
 )
 
 if [[ -z "${RAY_API_SERVER_ADDRESS:-}" ]]; then
-   bash "${SCRIPT_DIR}/../../score_centering_seq/start_ray.sh"
+   bash "${REPO_ROOT}/experiments/score_centering_seq/start_ray.sh"
 fi
 
 ray job submit --address="${RAY_API_SERVER_ADDRESS:-http://127.0.0.1:8265}" \
