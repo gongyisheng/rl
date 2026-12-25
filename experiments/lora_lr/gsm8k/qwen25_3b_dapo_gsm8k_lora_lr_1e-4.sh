@@ -17,9 +17,7 @@ pkill -9 python
 
 set -ex
 
-ckpt_base_dir="/data/lora_lr/gsm8k"
 learning_rate="1e-4"
-ckpt_run_dir="${ckpt_base_dir}/lr_${learning_rate}"
 
 rollout_run_dir="/data/rollouts/lora_lr/qwen25_3b_dapo_gsm8k_lora_lr_${learning_rate}/$(date -u +%Y%m%dT%H%M%S%N)"
 
@@ -32,8 +30,6 @@ CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-3B/
    # --ref-load /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
-   --save "${ckpt_run_dir}"
-   --save-interval 5
 )
 
 LORA_ARGS=(

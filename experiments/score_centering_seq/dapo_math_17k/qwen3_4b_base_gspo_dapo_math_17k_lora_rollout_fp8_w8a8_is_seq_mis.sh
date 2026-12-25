@@ -42,9 +42,6 @@ run_name="qwen3_4b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/score_centering_seq/dapo_math_17k/${run_name}/${run_timestamp}"
 
-ckpt_base_dir="/data/lora/score_centering_seq/dapo_math_17k/${run_name}"
-ckpt_run_dir="${ckpt_base_dir}/${run_timestamp}"
-
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
@@ -54,8 +51,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen3-4B-Base/
    --megatron-to-hf-mode bridge
-   --save "${ckpt_run_dir}"
-   --save-interval 10
 )
 
 LORA_ARGS=(

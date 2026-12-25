@@ -21,8 +21,6 @@ rollout_batch_size=$((batch_size / 8))
 learning_rate=2e-5
 
 rollout_run_dir="/data/rollouts/lora_batch_size/qwen25_3b_dapo_gsm8k_lora_bs_${batch_size}/$(date -u +%Y%m%dT%H%M%S%N)"
-ckpt_base_dir="/data/lora_batch_size/gsm8k"
-ckpt_run_dir="${ckpt_base_dir}/batch_size_${batch_size}/checkpoints"
 
 MILES_ROOT=/root/miles
 MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen2.5-3B")" || exit 1
@@ -31,8 +29,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
-   --save "${ckpt_run_dir}"
-   --save-interval 5
 )
 
 LORA_ARGS=(

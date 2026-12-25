@@ -91,11 +91,11 @@ bash experiments/score_centering_seq/dapo_math_17k/run_4b.sh
 bash experiments/score_centering_seq/dapo_math_17k/run_30b.sh
 ```
 
-For a short 30B check, launch one variant directly. This runs one optimizer step on 16 responses, saves the adapter, and evaluates one response per AIME problem. The 2,048-token caps keep the check short and can truncate answers.
+For a short 30B check, launch one variant directly. This runs one optimizer step on 16 responses and evaluates one response per AIME problem. The 2,048-token caps keep the check short and can truncate answers.
 
 ```bash
 ROLLOUT_CONCURRENCY=96 bash experiments/score_centering_seq/dapo_math_17k/qwen3_30b_a3b_base_gspo_dapo_math_17k_lora_rollout_fp8_w8a8_is_seq_mis.sh \
     --wandb-mode offline --debug-exit-after-rollout 1 --skip-eval-before-train \
     --rollout-batch-size 2 --global-batch-size 16 --rollout-max-response-len 2048 \
-    --save-interval 1 --eval-interval 1 --n-samples-per-eval-prompt 1 --eval-max-response-len 2048
+    --eval-interval 1 --n-samples-per-eval-prompt 1 --eval-max-response-len 2048
 ```

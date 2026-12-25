@@ -22,8 +22,6 @@ rollout_run_dir="/data/rollouts/length_control/${run_name}/$(date -u +%Y%m%dT%H%
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-ckpt_base_dir="/data/length_control/gsm8k"
-ckpt_run_dir="${ckpt_base_dir}/dapo"
 
 MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen2.5-3B")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
@@ -31,8 +29,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
-   --save "${ckpt_run_dir}"
-   --save-interval 5
 )
 
 LORA_ARGS=(

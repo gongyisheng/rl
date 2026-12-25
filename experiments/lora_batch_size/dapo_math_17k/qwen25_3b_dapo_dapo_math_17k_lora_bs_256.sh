@@ -20,8 +20,6 @@ batch_size=256
 rollout_batch_size=$((batch_size / 8))
 learning_rate=1e-5
 rollout_run_dir="/data/rollouts/lora_batch_size/qwen25_3b_dapo_dapo_math_17k_lora_bs_${batch_size}/$(date -u +%Y%m%dT%H%M%S%N)"
-ckpt_base_dir="/data/lora_batch_size/dapo_math_17k"
-ckpt_run_dir="${ckpt_base_dir}/batch_size_${batch_size}/checkpoints"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
@@ -32,8 +30,6 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen2.5-3B/
    --megatron-to-hf-mode bridge
-   --save "${ckpt_run_dir}"
-   --save-interval 5
 )
 
 LORA_ARGS=(
