@@ -4,7 +4,7 @@ Compare AIME 2024 accuracy after training Qwen3.5-35B-A3B-Base on DAPO Math 17K 
 
 ## Setup
 
-Use a dedicated eight-H200 container. Two GPUs train the model and six run one SGLang rollout engine each. Training and rollouts use the same BF16 checkpoint. Use the [Miles fork on `feat/prompt-mean-loss`](https://github.com/gongyisheng/miles/tree/feat/prompt-mean-loss) at `/root/miles` and an [SGLang build with sampling mask support](https://github.com/sgl-project/sglang/tree/6840aa640ded75028bd81ac2d4415d98593981e3).
+Use a dedicated eight-H200 container. Two GPUs train LoRA on the BF16 Base checkpoint and six run one SGLang rollout engine each. The rollout checkpoint uses FP8 only for the routed experts. Use the [Miles fork on `feat/prompt-mean-loss`](https://github.com/gongyisheng/miles/tree/feat/prompt-mean-loss) at `/root/miles` and an [SGLang build with sampling mask support](https://github.com/sgl-project/sglang/tree/6840aa640ded75028bd81ac2d4415d98593981e3).
 
 ```bash
 fork=https://github.com/gongyisheng/miles.git
@@ -23,11 +23,16 @@ hf download Qwen/Qwen3.5-35B-A3B-Base --local-dir /root/models/Qwen3.5-35B-A3B-B
 wandb login
 ```
 
-From the RL repository root, prepare a copy of AIME with DAPO’s boxed-answer instructions so DeepScaler can grade the final answers. Apply the [Megatron Bridge patch](megatron_bridge.patch) once per fresh training environment. It lets BF16 grouped LoRA reuse expert inputs when they need no padding. The commands below target the installed Bridge package (`0.7.0+a0c6d6e0` on the H200 cluster).
+From the RL repository root, prepare AIME with DAPO’s boxed-answer instructions for DeepScaler grading. Run the CPU converter once to create `/root/models/Qwen3.5-35B-A3B-Base-FP8-Experts` alongside the original checkpoint. Allow 38 GiB of additional disk space. The converter uses 128×128 blocks with FP32 scales and leaves the shared experts, attention layers and other weights unchanged.
 
 ```bash
 python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
+OMP_NUM_THREADS=4 python3 experiments/prompt_mean/prepare_fp8_ckpt.py
+```
 
+Apply the [Megatron Bridge patch](megatron_bridge.patch) once per fresh training environment. It lets BF16 grouped LoRA reuse expert inputs when they need no padding. The commands below target the installed Bridge package (`0.7.0+a0c6d6e0` on the H200 cluster).
+
+```bash
 bridge_root=$(python3 -c 'from importlib.util import find_spec; from pathlib import Path; print(Path(find_spec("megatron.bridge").origin).resolve().parents[2])')
 patch_file="$PWD/experiments/prompt_mean/megatron_bridge.patch"
 if ! git -C "$bridge_root" apply -p2 --reverse --check "$patch_file" 2>/dev/null; then
@@ -38,7 +43,9 @@ fi
 
 ## Run
 
-All three variants use the checkpoint’s chat template for DAPO training and AIME evaluation. Each engine allows 64 concurrent requests by default, for 384 across the six engines. Set `ROLLOUT_REQUESTS_PER_ENGINE` to change the per-engine limit and the derived total.
+All three variants use the checkpoint’s default chat template with thinking enabled for DAPO training and AIME evaluation. Generation stops at the Base model’s EOS token `<|endoftext|>` (248044), the chat turn boundary `<|im_end|>` (248046), or the length limit.
+
+Each engine allows 64 concurrent requests by default, for 384 across the six engines. Set `ROLLOUT_REQUESTS_PER_ENGINE` to change the per-engine limit and the derived total.
 
 The two trainer GPUs split the experts. Miles uses `max_tokens_per_gpu` to pack training microbatches with a budget of 24,576 tokens per GPU, including prompts. The separate `response_length` setting caps training responses at 8,192 tokens. Evaluation uses the full 32,768-token context, including the prompt. Each optimizer step uses 32 prompts with eight responses each. The trainer sends updated LoRA weights to the rollout engines every five optimizer steps.
 

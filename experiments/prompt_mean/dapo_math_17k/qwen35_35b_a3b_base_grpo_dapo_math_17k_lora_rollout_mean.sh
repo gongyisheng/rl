@@ -80,6 +80,7 @@ ROLLOUT_ARGS=(
    --input-key prompt
    --label-key label
    --apply-chat-template
+   --rollout-stop-token-ids 248044 248046  # <|endoftext|> and <|im_end|>
    --rollout-shuffle
    --balance-data
    --rollout-seed 42
@@ -164,7 +165,20 @@ WANDB_ARGS=(
    --disable-wandb-random-suffix
 )
 
+# The rollout engines keep their FP8 experts and receive the BF16 trainer's LoRA updates.
+sglang_config="$(base64 -w0 <<EOF
+sglang:
+  - name: default
+    model_path: /root/models/Qwen3.5-35B-A3B-Base-FP8-Experts
+    update_weights: true
+    server_groups:
+      - worker_type: regular
+        num_gpus: ${rollout_num_gpus}
+EOF
+)"
 SGLANG_ARGS=(
+   --sglang-config "base64:${sglang_config}"
+   --sglang-quantization fp8
    --sglang-dtype bfloat16
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
