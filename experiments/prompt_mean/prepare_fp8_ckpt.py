@@ -1,4 +1,4 @@
-"""Build a CPU-only SGLang rollout checkpoint from Qwen3.5-35B-A3B-Base."""
+"""Quantize routed experts in Qwen3 and Qwen3.5 MoE checkpoints on CPU."""
 
 import json
 import shutil
@@ -27,18 +27,23 @@ def quantize(weight: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
     return values.view(rows, cols), scales
 
 
-def convert_shard(source: Path, output: Path, packed: dict) -> dict[str, int]:
+def convert_shard(source: Path, output: Path, remaining: dict) -> dict[str, int]:
     tensors = {}
     with safe_open(source, framework="pt", device="cpu") as shard:
         for key in shard.keys():
             weight = shard.get_tensor(key)
-            if key not in packed:
+            if key not in remaining:
                 tensors[key] = weight
                 continue
 
-            shape, projections = packed.pop(key)
+            shape, projections = remaining.pop(key)
             if weight.shape != shape or weight.dtype != torch.bfloat16:
                 raise ValueError(f"Expected BF16 {shape} for {key}, got {weight.dtype} {weight.shape}")
+            if weight.ndim == 2:
+                # Qwen3 already stores one matrix per expert and projection.
+                tensors[key], tensors[f"{key}_scale_inv"] = quantize(weight)
+                continue
+
             # SGLang maps per-expert gate and up projections back to the two halves of w13.
             prefix = key.rsplit(".", 1)[0]
             for expert_id, expert in enumerate(weight):
@@ -54,18 +59,25 @@ def convert(source: Path, output: Path) -> None:
     if output.exists():
         raise FileExistsError(f"Refusing to overwrite {output}")
     config = json.loads((source / "config.json").read_text())
-    if config["model_type"] != "qwen3_5_moe" or config.get("quantization_config"):
-        raise ValueError("Expected an unquantized Qwen3.5 MoE checkpoint")
-    text = config["text_config"]
+    if config["model_type"] not in {"qwen3_moe", "qwen3_5_moe"} or config.get("quantization_config"):
+        raise ValueError("Expected an unquantized Qwen3 or Qwen3.5 MoE checkpoint")
+    text = config.get("text_config", config)
     experts, hidden, intermediate = text["num_experts"], text["hidden_size"], text["moe_intermediate_size"]
     if hidden % BLOCK or intermediate % BLOCK:
         raise ValueError("Expert dimensions must be multiples of 128")
 
-    packed = {}
+    remaining = {}
     for layer in range(text["num_hidden_layers"]):
-        prefix = f"model.language_model.layers.{layer}.mlp.experts"
-        packed[f"{prefix}.gate_up_proj"] = ((experts, 2 * intermediate, hidden), ("gate_proj", "up_proj"))
-        packed[f"{prefix}.down_proj"] = ((experts, hidden, intermediate), ("down_proj",))
+        if config["model_type"] == "qwen3_moe":
+            for expert in range(experts):
+                prefix = f"model.layers.{layer}.mlp.experts.{expert}"
+                remaining[f"{prefix}.gate_proj.weight"] = ((intermediate, hidden), ())
+                remaining[f"{prefix}.up_proj.weight"] = ((intermediate, hidden), ())
+                remaining[f"{prefix}.down_proj.weight"] = ((hidden, intermediate), ())
+        else:
+            prefix = f"model.language_model.layers.{layer}.mlp.experts"
+            remaining[f"{prefix}.gate_up_proj"] = ((experts, 2 * intermediate, hidden), ("gate_proj", "up_proj"))
+            remaining[f"{prefix}.down_proj"] = ((experts, hidden, intermediate), ("down_proj",))
 
     # SGLang matches these names on dotted module boundaries, including fused linears.
     config["quantization_config"] = {
@@ -88,12 +100,12 @@ def convert(source: Path, output: Path) -> None:
             if path.is_file() and path.name not in {"config.json", INDEX} and path.suffix != ".safetensors":
                 shutil.copy2(path, stage / path.name)
         for i, filename in enumerate(files, 1):
-            sizes = convert_shard(source / filename, stage / filename, packed)
+            sizes = convert_shard(source / filename, stage / filename, remaining)
             weight_map.update(dict.fromkeys(sizes, filename))
             total_size += sum(sizes.values())
             print(f"Converted {i}/{len(files)} shards", flush=True)
-        if packed:
-            raise ValueError(f"Missing expert weights: {sorted(packed)}")
+        if remaining:
+            raise ValueError(f"Missing expert weights: {len(remaining)} tensors, including {next(iter(remaining))}")
         index["weight_map"] = weight_map
         index["metadata"]["total_size"] = total_size
         (stage / INDEX).write_text(json.dumps(index, indent=2) + "\n")
@@ -102,5 +114,5 @@ def convert(source: Path, output: Path) -> None:
 
 
 if __name__ == "__main__":
-    base = Path("/root/models/Qwen3.5-35B-A3B-Base")
+    base = Path("/root/models/Qwen3-30B-A3B-Base")
     convert(base, base.with_name(f"{base.name}-FP8-Experts"))

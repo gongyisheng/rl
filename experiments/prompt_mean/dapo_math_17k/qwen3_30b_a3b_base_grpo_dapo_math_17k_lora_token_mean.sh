@@ -19,8 +19,8 @@ fi
 
 set -ex
 
-loss_aggregation_level=prompt
-num_steps=100
+loss_aggregation_level=token
+num_steps=250
 learning_rate=1e-5
 lora_rank=32
 response_length=8192
@@ -37,18 +37,18 @@ ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requ
 ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-16}
 MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-16}
 
-run_name="qwen35_35b_a3b_base_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
+run_name="qwen3_30b_a3b_base_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/prompt_mean/dapo_math_17k/${run_name}/${run_timestamp}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
-MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3.5-35B-A3B_lora")" || exit 1
+MODEL_ARGS_LINE="$(python3 "${MILES_ROOT}/miles/utils/external_utils/model_args_utils.py" "qwen3-30B-A3B")" || exit 1
 read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 
 CKPT_ARGS=(
-   --hf-checkpoint /root/models/Qwen3.5-35B-A3B-Base/
+   --hf-checkpoint /root/models/Qwen3-30B-A3B-Base/
    --megatron-to-hf-mode bridge
 )
 
@@ -80,7 +80,7 @@ ROLLOUT_ARGS=(
    --input-key prompt
    --label-key label
    --apply-chat-template
-   --rollout-stop-token-ids 248044 248046  # <|endoftext|> and <|im_end|>
+   --rollout-stop-token-ids 151643 151645  # <|endoftext|> and <|im_end|>
    --rollout-shuffle
    --balance-data
    --rollout-seed 42
@@ -169,7 +169,7 @@ WANDB_ARGS=(
 sglang_config="$(base64 -w0 <<EOF
 sglang:
   - name: default
-    model_path: /root/models/Qwen3.5-35B-A3B-Base-FP8-Experts
+    model_path: /root/models/Qwen3-30B-A3B-Base-FP8-Experts
     update_weights: true
     server_groups:
       - worker_type: regular
@@ -185,7 +185,6 @@ SGLANG_ARGS=(
    --rollout-num-gpus-per-engine "${rollout_num_gpus_per_engine}"
    --sglang-ep-size 1
    --sglang-context-length "${context_length}"
-   --sglang-json-model-override-args '{"language_model_only": true}'
    --sglang-lora-backend triton_v2
    --sglang-moe-runner-backend lora_triton
    --sglang-max-loras-per-batch 1
@@ -196,7 +195,6 @@ SGLANG_ARGS=(
    --sglang-enable-fp32-lm-head
    --sglang-mem-fraction-static "${rollout_mem_fraction_static}"
    --sglang-disable-radix-cache
-   --sglang-max-mamba-cache-size "${rollout_requests_per_engine}"
    --sglang-server-concurrency "${rollout_requests_per_engine}"
    --sglang-max-running-requests "${rollout_requests_per_engine}"
    --sglang-cuda-graph-max-bs-decode "${rollout_requests_per_engine}"

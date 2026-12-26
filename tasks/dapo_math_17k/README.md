@@ -46,6 +46,19 @@ hf download Qwen/Qwen3.5-35B-A3B-Base --local-dir /root/models/Qwen3.5-35B-A3B-B
 - **LoRA** `bash tasks/dapo_math_17k/8xh200/qwen35_35b_a3b_base_grpo_dapo_math_17k_lora.sh`
 - **Full** `bash tasks/dapo_math_17k/8xh200/qwen35_35b_a3b_base_grpo_dapo_math_17k.sh`
 
+### Qwen3-30B-A3B-Base
+
+Train rank-32 LoRA on the BF16 checkpoint with token-mean GRPO and an 8,192-token training response cap. SGLang uses FP8 routed experts and an FP8 KV cache. The trainer sends updated adapters every five steps.
+
+Download the Base checkpoint and run the CPU converter once. Skip conversion if `/root/models/Qwen3-30B-A3B-Base-FP8-Experts` already exists. The converted checkpoint needs about 30 GiB of additional disk space.
+
+```bash
+hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
+OMP_NUM_THREADS=4 python3 experiments/prompt_mean/prepare_fp8_ckpt.py
+```
+
+- **LoRA** `bash tasks/dapo_math_17k/8xh200/qwen3_30b_a3b_base_grpo_dapo_math_17k_lora.sh`
+
 ## One RTX PRO 6000
 
 Training and rollouts share the GPU for 250 steps. Qwen2.5 evaluates every five steps and Qwen3 every ten. Full Qwen3 training needs local NVMe space under `/data/offload/`.

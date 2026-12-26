@@ -1,10 +1,10 @@
 # Token, prompt and rollout mean loss on DAPO Math 17K
 
-Compare AIME 2024 accuracy after training Qwen3.5-35B-A3B-Base on DAPO Math 17K with GRPO and rank-32 LoRA. Token mean weights every unmasked token equally. Prompt mean averages loss over all unmasked tokens across a prompt’s eight responses, then weights each nonempty prompt equally. Rollout mean averages loss over the unmasked tokens in each response, then weights each response equally.
+Compare AIME 2024 accuracy after training Qwen3-30B-A3B-Base on DAPO Math 17K with GRPO and rank-32 LoRA. Token mean weights every unmasked token equally. Prompt mean averages loss over all unmasked tokens across a prompt’s eight responses, then weights each nonempty prompt equally. Rollout mean averages loss over the unmasked tokens in each response, then weights each response equally.
 
 ## Setup
 
-Use a dedicated eight-H200 container. Two GPUs train LoRA on the BF16 Base checkpoint and six run one SGLang rollout engine each. The rollout checkpoint uses FP8 only for the routed experts. Use the [Miles fork on `feat/prompt-mean-loss`](https://github.com/gongyisheng/miles/tree/feat/prompt-mean-loss) at `/root/miles` and an [SGLang build with sampling mask support](https://github.com/sgl-project/sglang/tree/6840aa640ded75028bd81ac2d4415d98593981e3).
+Use a dedicated eight-H200 container. Two GPUs train LoRA on the BF16 Base checkpoint and six run one SGLang rollout engine each. Only the routed expert weights are quantized to FP8. SGLang also uses an FP8 KV cache. Use the [Miles fork on `feat/prompt-mean-loss`](https://github.com/gongyisheng/miles/tree/feat/prompt-mean-loss) at `/root/miles` and an [SGLang build with sampling mask support](https://github.com/sgl-project/sglang/tree/6840aa640ded75028bd81ac2d4415d98593981e3).
 
 ```bash
 fork=https://github.com/gongyisheng/miles.git
@@ -19,11 +19,11 @@ fi
 
 hf download --repo-type dataset zhuzilin/dapo-math-17k dapo-math-17k.jsonl --local-dir /root/datasets/dapo-math-17k
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
-hf download Qwen/Qwen3.5-35B-A3B-Base --local-dir /root/models/Qwen3.5-35B-A3B-Base
+hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
 wandb login
 ```
 
-From the RL repository root, prepare AIME with DAPO’s boxed-answer instructions for DeepScaler grading. Run the CPU converter once to create `/root/models/Qwen3.5-35B-A3B-Base-FP8-Experts` alongside the original checkpoint. Allow 38 GiB of additional disk space. The converter uses 128×128 blocks with FP32 scales and leaves the shared experts, attention layers and other weights unchanged.
+From the RL repository root, prepare AIME with DAPO’s boxed-answer instructions for DeepScaler grading. Run the CPU converter once to create `/root/models/Qwen3-30B-A3B-Base-FP8-Experts` alongside the original checkpoint. Allow 31 GiB of additional disk space. The converter uses 128×128 blocks with FP32 scales and leaves the router, attention layers and other weights unchanged.
 
 ```bash
 python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
@@ -43,13 +43,13 @@ fi
 
 ## Run
 
-All three variants use the checkpoint’s default chat template with thinking enabled for DAPO training and AIME evaluation. Generation stops at the Base model’s EOS token `<|endoftext|>` (248044), the chat turn boundary `<|im_end|>` (248046), or the length limit.
+All three variants use the checkpoint’s default chat template for DAPO training and AIME evaluation. It ends at the assistant header and leaves the model free to generate its own reasoning. Generation stops at the Base model’s EOS token `<|endoftext|>` (151643), the chat turn boundary `<|im_end|>` (151645), or the length limit.
 
 Each engine allows 64 concurrent requests by default, for 384 across the six engines. Set `ROLLOUT_REQUESTS_PER_ENGINE` to change the per-engine limit and the derived total.
 
 The two trainer GPUs split the experts. Miles uses `max_tokens_per_gpu` to pack training microbatches with a budget of 24,576 tokens per GPU, including prompts. The separate `response_length` setting caps training responses at 8,192 tokens. Evaluation uses the full 32,768-token context, including the prompt. Each optimizer step uses 32 prompts with eight responses each. The trainer sends updated LoRA weights to the rollout engines every five optimizer steps.
 
-From the RL repository root, run token mean, prompt mean and rollout mean in that order for 100 steps each. Extra arguments apply only to token mean. Outside SkyPilot, the scripts stop Ray, SGLang and Python processes unless `RAY_API_SERVER_ADDRESS` is set.
+From the RL repository root, run token mean, prompt mean and rollout mean in that order for 250 steps each (750 total). Extra arguments apply only to token mean. Outside SkyPilot, the scripts stop Ray, SGLang and Python processes unless `RAY_API_SERVER_ADDRESS` is set.
 
 ```bash
 bash experiments/prompt_mean/dapo_math_17k/run.sh
