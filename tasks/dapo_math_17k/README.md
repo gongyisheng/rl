@@ -1,6 +1,6 @@
 # DAPO Math 17K
 
-Train with GRPO, score centering and masked importance sampling (0.5–5.0). Answer-only responses earn zero training reward. AIME 2024 evaluation measures correctness with 16 responses per problem.
+Train with GRPO and score centering for 250 steps. Evaluate on AIME 2024 with 16 responses per problem.
 
 ## Setup
 
@@ -12,11 +12,11 @@ hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /
 wandb login
 ```
 
-**Run one training command at a time.** Startup stops Ray and kills SGLang and Python processes. The H200 scripts skip cleanup on SkyPilot or when `RAY_API_SERVER_ADDRESS` is set. All scripts forward extra arguments and save debug rollouts without model checkpoints.
+**Run one script at a time.** Startup stops Ray, SGLang and Python processes. H200 scripts skip cleanup on SkyPilot or when `RAY_API_SERVER_ADDRESS` is set.
 
 ## Eight H200s
 
-Runs take 100 steps with AIME evaluation every 10 steps. LoRA uses two training GPUs and six rollout GPUs. Full training uses four of each and offloads Adam state to host memory. Prepare the boxed-answer AIME prompts once.
+Use two training GPUs and six rollout GPUs for LoRA, or four of each for full training. AIME runs at startup and every 25 steps. Prepare AIME once and run only the setup commands for your model.
 
 ```bash
 python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
@@ -24,7 +24,7 @@ python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
 
 ### Qwen3.6-35B-A3B with DFlash2
 
-Both modes train in BF16 with an 8,192-token response cap. SGLang verifies eight-token blocks from the BF16 DFlash2 draft against the FP8 target. Use a build with DFlash2 and sampling mask support.
+Use SGLang with DFlash2 and sampling masks. The FP8 target serves up to 96 requests per GPU.
 
 ```bash
 hf download Qwen/Qwen3.6-35B-A3B --local-dir /root/models/Qwen3.6-35B-A3B
@@ -37,10 +37,11 @@ hf download incoai/Qwen3.6-35B-A3B-DFlash2 --local-dir /root/models/Qwen3.6-35B-
 
 ### Qwen3.5-35B-A3B-Base
 
-Training and rollouts use BF16 with an 8,192-token training response cap.
+Prepare FP8 routed experts once for 256 requests per rollout GPU.
 
 ```bash
 hf download Qwen/Qwen3.5-35B-A3B-Base --local-dir /root/models/Qwen3.5-35B-A3B-Base
+OMP_NUM_THREADS=4 python3 tasks/dapo_math_17k/8xh200/prepare_fp8_ckpt.py --source /root/models/Qwen3.5-35B-A3B-Base
 ```
 
 - **LoRA** `bash tasks/dapo_math_17k/8xh200/qwen35_35b_a3b_base_grpo_dapo_math_17k_lora.sh`
@@ -48,20 +49,19 @@ hf download Qwen/Qwen3.5-35B-A3B-Base --local-dir /root/models/Qwen3.5-35B-A3B-B
 
 ### Qwen3-30B-A3B-Base
 
-Train rank-32 LoRA on the BF16 checkpoint with token-mean GRPO and an 8,192-token training response cap. SGLang uses FP8 routed experts and an FP8 KV cache. The trainer sends updated adapters every five steps.
-
-Download the Base checkpoint and run the CPU converter once. Skip conversion if `/root/models/Qwen3-30B-A3B-Base-FP8-Experts` already exists. The converted checkpoint needs about 30 GiB of additional disk space.
+Prepare FP8 routed experts once for 192 requests per rollout GPU.
 
 ```bash
 hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
-OMP_NUM_THREADS=4 python3 experiments/prompt_mean/prepare_fp8_ckpt.py
+OMP_NUM_THREADS=4 python3 tasks/dapo_math_17k/8xh200/prepare_fp8_ckpt.py
 ```
 
 - **LoRA** `bash tasks/dapo_math_17k/8xh200/qwen3_30b_a3b_base_grpo_dapo_math_17k_lora.sh`
+- **Full** `bash tasks/dapo_math_17k/8xh200/qwen3_30b_a3b_base_grpo_dapo_math_17k.sh`
 
 ## One RTX PRO 6000
 
-Training and rollouts share the GPU for 250 steps. Qwen2.5 evaluates every five steps and Qwen3 every ten. Full Qwen3 training needs local NVMe space under `/data/offload/`.
+Training and rollouts share the GPU. Qwen2.5 evaluates every five steps and Qwen3 every ten. Full Qwen3 training needs local NVMe space under `/data/offload/`.
 
 ### Qwen2.5-3B
 

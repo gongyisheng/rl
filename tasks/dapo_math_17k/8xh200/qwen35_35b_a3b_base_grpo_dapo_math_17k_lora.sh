@@ -19,7 +19,7 @@ fi
 
 set -ex
 
-num_steps=100
+num_steps=250
 learning_rate=1e-5
 lora_rank=32
 response_length=8192
@@ -29,7 +29,7 @@ actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
 rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-64}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-256}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
@@ -101,7 +101,7 @@ ROLLOUT_ARGS=(
 
 EVAL_ARGS=(
    --eval-reward-key accuracy
-   --eval-interval 10
+   --eval-interval 25
    --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
    --eval-input-key prompt
    --eval-label-key label
@@ -161,7 +161,22 @@ WANDB_ARGS=(
    --disable-wandb-random-suffix
 )
 
+# Keep the FP8 base on each rollout engine and send LoRA updates from the BF16 trainer.
+sglang_config="$(base64 -w0 <<EOF
+sglang:
+  - name: default
+    model_path: /root/models/Qwen3.5-35B-A3B-Base-FP8-Experts
+    update_weights: true
+    server_groups:
+      - worker_type: regular
+        num_gpus: ${rollout_num_gpus}
+EOF
+)"
 SGLANG_ARGS=(
+   --sglang-config "base64:${sglang_config}"
+   --sglang-quantization fp8
+   # Shared experts stay BF16 and cannot be fused with the FP8 routed experts.
+   --sglang-disable-shared-experts-fusion
    --sglang-dtype bfloat16
    --sglang-load-format auto
    --sglang-kv-cache-dtype fp8_e4m3
@@ -171,6 +186,7 @@ SGLANG_ARGS=(
    --sglang-json-model-override-args '{"language_model_only": true}'
    --sglang-lora-backend triton_v2
    --sglang-moe-runner-backend lora_triton
+   --sglang-max-loras-per-batch 1
    --sglang-max-lora-rank "${lora_rank}"
    --sglang-attention-backend fa3
    --sglang-page-size 64

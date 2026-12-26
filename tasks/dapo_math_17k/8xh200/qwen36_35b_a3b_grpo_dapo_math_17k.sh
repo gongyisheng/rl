@@ -19,7 +19,7 @@ fi
 
 set -ex
 
-num_steps=100
+num_steps=250
 learning_rate=1e-6
 response_length=8192
 max_tokens_per_gpu=24576
@@ -28,7 +28,7 @@ actor_num_gpus=4
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
 rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-64}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-96}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
@@ -48,7 +48,8 @@ CKPT_ARGS=(
    # Miles uses the rollout checkpoint's FP8 metadata to quantize each full weight update.
    --hf-checkpoint /root/models/Qwen3.6-35B-A3B-FP8/
    --ref-load /root/models/Qwen3.6-35B-A3B/
-   --megatron-to-hf-mode bridge
+   # Export individual expert weights for FP8 updates from the packed BF16 checkpoint.
+   --megatron-to-hf-mode raw
 )
 
 ASYNC_ARGS=(
@@ -94,7 +95,7 @@ ROLLOUT_ARGS=(
 
 EVAL_ARGS=(
    --eval-reward-key accuracy
-   --eval-interval 10
+   --eval-interval 25
    --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
    --eval-input-key prompt
    --eval-label-key label
@@ -107,7 +108,7 @@ PERF_ARGS=(
    --tensor-model-parallel-size 1
    --pipeline-model-parallel-size 1
    --context-parallel-size 1
-   --expert-model-parallel-size 2
+   --expert-model-parallel-size 4
    --expert-tensor-parallel-size 1
 
    --seq-length "${context_length}"

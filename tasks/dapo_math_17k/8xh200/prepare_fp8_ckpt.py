@@ -1,5 +1,6 @@
 """Quantize routed experts in Qwen3 and Qwen3.5 MoE checkpoints on CPU."""
 
+import argparse
 import json
 import shutil
 import tempfile
@@ -114,5 +115,12 @@ def convert(source: Path, output: Path) -> None:
 
 
 if __name__ == "__main__":
-    base = Path("/root/models/Qwen3-30B-A3B-Base")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--source",
+        type=Path,
+        default=Path("/root/models/Qwen3-30B-A3B-Base"),
+        help="BF16 checkpoint directory. Writes a sibling directory with the suffix -FP8-Experts.",
+    )
+    base = parser.parse_args().source
     convert(base, base.with_name(f"{base.name}-FP8-Experts"))

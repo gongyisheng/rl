@@ -10,9 +10,11 @@
 - Diff each new script against its task baseline.
 - Validate every new or modified `.sh` script with `bash -n` without launching training.
 
-# Experiment READMEs
+# READMEs
 
-Use [prompt mean](experiments/prompt_mean/README.md) as the example. Keep each experiment's `README.md` focused on what it tests and how to run it.
+Keep task and experiment READMEs concise. Include only the purpose, prerequisites, setup and launch commands, and run details needed to use the scripts safely. Link to shared instructions and omit implementation details and repeated explanations.
+
+Use [prompt mean](experiments/prompt_mean/README.md) as the example for experiments.
 
 - Start with a descriptive title and one short paragraph. Name the task, model, training method and evaluation metric. Explain what changes between variants in plain language.
 - In `## Setup`, state the GPU requirements and how training and rollouts split the GPUs. Link to the required Miles fork and branch. Show how to clone it or switch an existing checkout to that branch. Include commands to download the required datasets and checkpoints to the paths the scripts use, plus any required login.

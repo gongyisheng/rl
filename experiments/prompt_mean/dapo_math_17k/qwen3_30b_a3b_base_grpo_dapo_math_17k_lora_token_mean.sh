@@ -30,7 +30,7 @@ actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
 rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-64}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-192}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
@@ -97,14 +97,14 @@ ROLLOUT_ARGS=(
    --rollout-top-p 0.95
    --rollout-top-k 20
    --rollout-top-logprobs-num "${sampling_support_limit}"
-   --dynamic-sampling-filter-path miles.rollout.filter_hub.dynamic_sampling_filters.check_reward_nonzero_std
+   --dynamic-sampling-filter-path miles.rollout.filter_hub.common_filters.apply_reward_nonzero_std_filter
 
    --global-batch-size 256
 )
 
 EVAL_ARGS=(
    --eval-reward-key accuracy
-   --eval-interval 10
+   --eval-interval 25
    --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
    --eval-input-key prompt
    --eval-label-key label
