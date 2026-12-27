@@ -125,7 +125,7 @@ PERF_ARGS=(
    --qkv-format thd
    --use-dynamic-batch-size
    --max-tokens-per-gpu "${max_tokens_per_gpu}"
-   --log-probs-chunk-size 512
+   --log-probs-chunk-size 2048
    --recompute-granularity full
    --recompute-method uniform
    --recompute-num-layers 4
