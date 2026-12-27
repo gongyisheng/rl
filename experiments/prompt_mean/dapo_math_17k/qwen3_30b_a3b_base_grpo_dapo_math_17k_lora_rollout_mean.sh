@@ -85,7 +85,7 @@ ROLLOUT_ARGS=(
    --balance-data
    --rollout-seed 42
    --rm-type deepscaler
-   --custom-rm-path tasks.dapo_math_17k.rewards.deepscaler
+   --custom-rm-path tasks.common.rewards.deepscaler
    --reward-key reward
    --num-rollout "${num_steps}"
    --rollout-batch-size 32

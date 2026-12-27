@@ -226,7 +226,7 @@ class MilesRewardTests(unittest.TestCase):
         self.assertAlmostEqual(returned_rewards[0], 0.8924234315, places=9)
         self.assertAlmostEqual(returned_rewards[1], 0.7075765685, places=9)
 
-    def test_deepscaler_uses_the_task_adapter(self) -> None:
+    def test_deepscaler_uses_the_shared_adapter(self) -> None:
         calls = []
 
         async def deepscaler(args, sample):
@@ -236,9 +236,9 @@ class MilesRewardTests(unittest.TestCase):
 
         tasks = ModuleType("tasks")
         tasks.__path__ = []
-        dapo_math_17k = ModuleType("tasks.dapo_math_17k")
-        dapo_math_17k.__path__ = []
-        task_rewards = ModuleType("tasks.dapo_math_17k.rewards")
+        common = ModuleType("tasks.common")
+        common.__path__ = []
+        task_rewards = ModuleType("tasks.common.rewards")
         task_rewards.deepscaler = deepscaler
         args = SimpleNamespace(
             rm_type="deepscaler",
@@ -254,8 +254,8 @@ class MilesRewardTests(unittest.TestCase):
             sys.modules,
             {
                 "tasks": tasks,
-                "tasks.dapo_math_17k": dapo_math_17k,
-                "tasks.dapo_math_17k.rewards": task_rewards,
+                "tasks.common": common,
+                "tasks.common.rewards": task_rewards,
             },
         ):
             returned_rewards = asyncio.run(rewards.v1(args, samples))
@@ -375,7 +375,7 @@ class EvaluationAdapterTests(unittest.TestCase):
         self.assertIsNone(training_args.reward_key)
         self.assertIsNone(training_args.eval_reward_key)
         self.assertEqual(
-            eval_args.custom_rm_path, "tasks.dapo_math_17k.rewards.deepscaler"
+            eval_args.custom_rm_path, "tasks.common.rewards.deepscaler"
         )
         self.assertTrue(training_args.group_rm)
         self.assertEqual(training_args.custom_rm_path, "experiments.length_control.rewards.v1")

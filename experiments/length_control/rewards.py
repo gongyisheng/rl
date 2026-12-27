@@ -80,7 +80,7 @@ async def _apply_reward(args, samples, version) -> list[float]:
         raise ValueError("Length rewards must be computed separately for each prompt group")
 
     if getattr(args, "rm_type", None) == "deepscaler":
-        from tasks.dapo_math_17k.rewards import deepscaler
+        from tasks.common.rewards import deepscaler
 
         scores = [await deepscaler(args, sample) for sample in samples]
         correctness = [score["reward"] for score in scores]

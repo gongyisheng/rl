@@ -13,7 +13,7 @@ from miles.utils.types import Sample
 
 ARGS = ImmutableNamespace(
     rm_type="deepscaler",
-    custom_rm_path=CustomFunctionConfig(path="tasks.dapo_math_17k.rewards.deepscaler"),
+    custom_rm_path=CustomFunctionConfig(path="tasks.common.rewards.deepscaler"),
     reward_key="reward",
     eval_reward_key="accuracy",
     length_penalty_coeff=0.0,
