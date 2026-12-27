@@ -20,7 +20,7 @@ fi
 set -ex
 
 loss_aggregation_level=rollout
-num_steps=250
+num_steps=1000
 learning_rate=1e-5
 lora_rank=32
 response_length=8192
@@ -34,8 +34,8 @@ rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-192}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-16}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-16}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-10}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-10}
 
 run_name="qwen3_30b_a3b_base_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
@@ -104,7 +104,7 @@ ROLLOUT_ARGS=(
 
 EVAL_ARGS=(
    --eval-reward-key accuracy
-   --eval-interval 25
+   --eval-interval 100
    --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
    --eval-input-key prompt
    --eval-label-key label

@@ -32,7 +32,7 @@ git -C "$bridge_root" apply -p2 "$PWD/experiments/prompt_mean/megatron_bridge.pa
 
 ## Run
 
-Run token mean, prompt mean and rollout mean in sequence for 250 steps each. AIME runs at startup and every 25 steps. Extra arguments apply only to token mean. Each script stops Ray, SGLang and Python processes unless running on SkyPilot or using `RAY_API_SERVER_ADDRESS`.
+Run token mean, prompt mean and rollout mean in sequence for 1,000 steps each. AIME runs at startup and every 100 steps. Extra arguments apply only to token mean. Each script stops Ray, SGLang and Python processes unless running on SkyPilot or using `RAY_API_SERVER_ADDRESS`.
 
 ```bash
 bash experiments/prompt_mean/dapo_math_17k/run.sh
