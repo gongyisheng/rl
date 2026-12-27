@@ -27,10 +27,13 @@ max_tokens_per_gpu=24576
 context_length=32768
 actor_num_gpus=2
 rollout_num_gpus=$((GPUS_PER_NODE - actor_num_gpus))
-rollout_num_gpus_per_engine=2
+rollout_num_gpus_per_engine=1
 rollout_num_engines=$((rollout_num_gpus / rollout_num_gpus_per_engine))
-rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-96}
-rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
+rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-160}
+rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.9}
+rollout_page_size=64
+# Allow a full context plus two pages per request and leave room for prefill after weight updates.
+rollout_max_total_tokens=$((rollout_requests_per_engine * (context_length + 2 * rollout_page_size)))
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
 ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-16}
@@ -208,10 +211,11 @@ SGLANG_ARGS=(
    --sglang-lora-strict-loading
    --sglang-max-lora-rank "${lora_rank}"
    --sglang-attention-backend fa3
-   --sglang-page-size 64
+   --sglang-page-size "${rollout_page_size}"
    --sglang-sampling-mask-max-tokens "${sampling_support_limit}"
    --sglang-enable-fp32-lm-head
    --sglang-mem-fraction-static "${rollout_mem_fraction_static}"
+   --sglang-max-total-tokens "${rollout_max_total_tokens}"
    --sglang-disable-radix-cache
    --sglang-max-mamba-cache-size "${rollout_requests_per_engine}"
    --sglang-server-concurrency "${rollout_requests_per_engine}"

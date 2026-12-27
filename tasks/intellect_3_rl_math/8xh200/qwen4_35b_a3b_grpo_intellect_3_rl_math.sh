@@ -1,4 +1,5 @@
 #!/bin/bash
+# WARNING: haven't been well tuned
 export FLASHINFER_DISABLE_VERSION_CHECK=1
 export GPUS_PER_NODE=8
 # will prevent ray from buffering stdout/stderr

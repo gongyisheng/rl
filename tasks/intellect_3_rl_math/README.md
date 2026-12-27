@@ -4,7 +4,7 @@ Train Qwen4-35B-A3B on [INTELLECT-3 RL Math](https://huggingface.co/datasets/gon
 
 ## Setup
 
-Use one node with eight H200s. Full training uses four GPUs for BF16 training and four for FP8 rollouts. LoRA uses two for training and six for rollouts.
+Use one node with eight H200s. Full training uses four GPUs for BF16 training and four for FP8 rollouts. LoRA uses two GPUs for BF16 training and six single-GPU FP8 engines (TP=1) for rollouts and evaluation.
 
 Follow the [H200 setup](../README.md#h200-setup) for [Miles `main`](https://github.com/radixark/miles/tree/main). Install FlashQLA and use [`sglang-miles`](https://github.com/sgl-project/sglang/tree/sglang-miles) with DFlash2 and Qwen4 LoRA support. Run these commands inside the container.
 
@@ -32,6 +32,8 @@ bash tasks/intellect_3_rl_math/8xh200/qwen4_35b_a3b_grpo_intellect_3_rl_math.sh
 ```bash
 bash tasks/intellect_3_rl_math/8xh200/qwen4_35b_a3b_grpo_intellect_3_rl_math_lora.sh
 ```
+
+LoRA defaults to 160 concurrent requests per engine (`ROLLOUT_REQUESTS_PER_ENGINE`) and a static memory fraction of 0.9 (`ROLLOUT_MEM_FRACTION_STATIC`).
 
 Each run takes 250 steps with 32 prompts and eight responses per prompt. Miles evaluates AIME 2026 at startup and every 25 steps with 16 responses per problem.
 
