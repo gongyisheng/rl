@@ -34,8 +34,8 @@ rollout_requests_per_engine=${ROLLOUT_REQUESTS_PER_ENGINE:-192}
 rollout_mem_fraction_static=${ROLLOUT_MEM_FRACTION_STATIC:-0.90}
 sampling_support_limit=128
 ROLLOUT_CONCURRENCY=${ROLLOUT_CONCURRENCY:-$((rollout_num_engines * rollout_requests_per_engine))}
-ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-10}
-MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-10}
+ASYNC_DATA_BUFFER_CAPACITY_FACTOR=${ASYNC_DATA_BUFFER_CAPACITY_FACTOR:-8}
+MAX_WEIGHT_STALENESS=${MAX_WEIGHT_STALENESS:-8}
 
 run_name="qwen3_30b_a3b_base_grpo_dapo_math_17k_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
@@ -66,7 +66,7 @@ ASYNC_ARGS=(
    --rollout-submission-granularity sample
    --max-weight-staleness "${MAX_WEIGHT_STALENESS}"
    --async-unused-samples-handler drop
-   --update-weights-interval 5
+   --update-weights-interval 1
    --pause-generation-mode retract
    --update-weight-transfer-mode broadcast
    --update-weight-buffer-size 268435456
