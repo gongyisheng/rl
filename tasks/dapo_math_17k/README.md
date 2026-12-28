@@ -1,6 +1,6 @@
 # DAPO Math 17K
 
-Train with GRPO and score centering for 250 steps. Evaluate on AIME 2024 with 16 responses per problem.
+Train with GRPO and score centering for 250 steps. Evaluate on the original AIME 2024 questions with 16 responses per problem.
 
 ## Setup
 
@@ -16,11 +16,7 @@ wandb login
 
 ## Eight H200s
 
-Use two training GPUs and six rollout GPUs for LoRA, or four of each for full training. AIME runs at startup and every 25 steps. Prepare AIME once and run only the setup commands for your model.
-
-```bash
-python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
-```
+Use two training GPUs and six rollout GPUs for LoRA, or four of each for full training. Both modes enable rollout routing replay (`--use-rollout-routing-replay`). AIME runs at startup and every 25 steps. Run only the setup commands for your model.
 
 ### Qwen3.6-35B-A3B with DFlash2
 

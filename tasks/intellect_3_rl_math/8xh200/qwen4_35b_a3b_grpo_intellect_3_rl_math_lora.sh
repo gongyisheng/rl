@@ -148,6 +148,7 @@ GRPO_ARGS=(
    --score-centering-mis-low 0.5
    --score-centering-mis-high 5.0
    --use-rollout-logprobs
+   --use-rollout-routing-replay
    --disable-grpo-std-normalization
    --kl-loss-coef 0.00
    --kl-loss-type low_var_kl

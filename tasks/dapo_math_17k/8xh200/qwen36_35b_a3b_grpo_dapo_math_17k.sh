@@ -96,7 +96,7 @@ ROLLOUT_ARGS=(
 EVAL_ARGS=(
    --eval-reward-key accuracy
    --eval-interval 25
-   --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.dapo.jsonl
+   --eval-prompt-data aime-2024 /root/datasets/aime-2024/aime-2024.jsonl
    --eval-input-key prompt
    --eval-label-key label
    --n-samples-per-eval-prompt 16
@@ -129,6 +129,7 @@ GRPO_ARGS=(
    --score-centering-mis-low 0.5
    --score-centering-mis-high 5.0
    --use-rollout-logprobs
+   --use-rollout-routing-replay
    --disable-grpo-std-normalization
    --kl-loss-coef 0.00
    --kl-loss-type low_var_kl

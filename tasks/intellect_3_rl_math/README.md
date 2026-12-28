@@ -15,11 +15,10 @@ wandb login
 
 ### Qwen3-30B-A3B-Base
 
-Both training modes reuse the AIME 2024 prompts and FP8 routed experts from DAPO Math 17K. Prepare each once.
+Both training modes evaluate on the original AIME 2024 questions. Prepare the FP8 routed experts once.
 
 ```bash
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
-python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
 hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
 OMP_NUM_THREADS=4 python3 tasks/dapo_math_17k/8xh200/prepare_fp8_ckpt.py
 ```
@@ -39,7 +38,7 @@ hf download RadixArk/Qwen4-35B-A3B-Dflash2 --local-dir /root/models/Qwen4-35B-A3
 
 From the repository root, choose one script. **Startup stops Ray, SGLang and Python processes** unless you use SkyPilot or set `RAY_API_SERVER_ADDRESS`.
 
-Each run takes 250 steps with 32 prompts and eight responses per prompt. Miles evaluates AIME at startup and every 25 steps with 16 responses per problem. All scripts forward extra arguments to Miles and save rollouts under `/data/rollouts/intellect_3_rl_math/` without training checkpoints.
+Each run uses rollout routing replay (`--use-rollout-routing-replay`) for 250 steps with 32 prompts and eight responses per prompt. Miles evaluates AIME at startup and every 25 steps with 16 responses per problem. All scripts forward extra arguments to Miles and save rollouts under `/data/rollouts/intellect_3_rl_math/` without training checkpoints.
 
 ### Qwen3-30B-A3B-Base
 
