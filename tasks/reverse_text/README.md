@@ -30,6 +30,6 @@ bash tasks/reverse_text/8xh200/qwen3_30b_a3b_base_grpo_reverse_text.sh
 bash tasks/reverse_text/8xh200/qwen3_30b_a3b_base_grpo_reverse_text_lora.sh
 ```
 
-Both runs train for 250 steps with 32 prompts and eight responses per prompt. Miles samples one response for each of the 128 held-out prompts at startup and every 25 steps. Both splits use raw three-shot prompts. Generation ends when the model emits a Qwen stop token or reaches 128 generated tokens.
+Both runs train for 250 steps with 32 prompts and eight responses per prompt. Miles samples one response for each of the 128 held-out prompts at startup and every 25 steps. For both splits, Miles applies Qwen’s chat template to each three-shot prompt as one user message. Generation ends when the model emits a Qwen stop token or reaches 128 generated tokens.
 
 Each rollout GPU allows up to 512 requests by default, for 2,048 total with full training or 3,072 with LoRA. Set `ROLLOUT_REQUESTS_PER_ENGINE` to adjust the per-GPU limit or `ROLLOUT_CONCURRENCY` to override the total. Extra arguments go to Miles. Both scripts save rollout data under `/data/rollouts/reverse_text/` and skip checkpoints.

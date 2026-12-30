@@ -20,9 +20,9 @@ fi
 set -ex
 
 loss_aggregation_level=token
-num_steps=250
+num_steps=100
 learning_rate=1e-5
-lora_rank=32
+lora_rank=64
 response_length=8192
 max_tokens_per_gpu=24576
 context_length=32768
@@ -56,7 +56,7 @@ CKPT_ARGS=(
 
 LORA_ARGS=(
    --lora-rank "${lora_rank}"
-   --lora-alpha 32
+   --lora-alpha 64
    --lora-dropout 0.0
    --target-modules "all-linear"
 )
@@ -80,14 +80,15 @@ ROLLOUT_ARGS=(
    --save-debug-rollout-data "${rollout_run_dir}/rollout_{rollout_id}.pt"
    --rollout-data-yaml-config "base64:${train_config}"
    --input-key prompt
-   --label-key ground_truth
+   --label-key label
+   --apply-chat-template
    --rollout-stop-token-ids 151643 151645  # <|endoftext|> and <|im_end|>
    --rollout-shuffle
    --balance-data
    --rollout-seed 42
    --reward-key reward
    --num-rollout "${num_steps}"
-   --rollout-batch-size 32
+   --rollout-batch-size 64
    --n-samples-per-prompt 8
    --rollout-max-response-len "${response_length}"
    # The context limit includes both prompt and response during rollout and eval.
@@ -98,7 +99,7 @@ ROLLOUT_ARGS=(
    --rollout-top-logprobs-num "${sampling_support_limit}"
    --dynamic-sampling-filter-path miles.rollout.filter_hub.common_filters.apply_reward_nonzero_std_filter
 
-   --global-batch-size 256
+   --global-batch-size 512
 )
 
 EVAL_ARGS=(
@@ -106,7 +107,7 @@ EVAL_ARGS=(
    --eval-interval 25
    --eval-config "base64:${eval_config}"
    --eval-input-key prompt
-   --eval-label-key ground_truth
+   --eval-label-key label
    --eval-max-response-len "${context_length}"
    --eval-temperature 1
 )

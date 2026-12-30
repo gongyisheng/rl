@@ -71,6 +71,7 @@ ROLLOUT_ARGS=(
    --prompt-data /root/datasets/reverse-text/train.jsonl
    --input-key prompt
    --label-key ground_truth
+   --apply-chat-template
    --rollout-stop-token-ids 151643 151645  # <|endoftext|> and <|im_end|>
    --rollout-shuffle
    --balance-data

@@ -1,6 +1,6 @@
 # Token, prompt and rollout mean on math and Reverse Text
 
-Train Qwen3-30B-A3B-Base with asynchronous GRPO and rank-32 LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md), [INTELLECT-3 RL Math](../../tasks/intellect_3_rl_math/README.md) or a mix of DAPO and [Reverse Text](../../tasks/reverse_text/README.md). The variants weight each unmasked token, prompt or response equally. Compare AIME 2024 accuracy and, for the mixed sweep, Reverse Text exact-match accuracy.
+Train Qwen3-30B-A3B-Base with asynchronous GRPO and LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md), [INTELLECT-3 RL Math](../../tasks/intellect_3_rl_math/README.md) or a mix of DAPO and [Reverse Text](../../tasks/reverse_text/README.md). The variants weight each unmasked token, prompt or response equally. Compare AIME 2024 accuracy and, for the mixed sweep, Reverse Text exact-match accuracy.
 
 ## Setup
 
@@ -26,11 +26,11 @@ For DAPO or the mixed sweep, download DAPO Math 17K.
 hf download --repo-type dataset zhuzilin/dapo-math-17k dapo-math-17k.jsonl --local-dir /root/datasets/dapo-math-17k
 ```
 
-For the mixed sweep, also download Reverse Text and prepare the math prompts.
+For the mixed sweep, use the original DAPO and AIME files. Download Reverse Text and prepare a local copy of its training split using DAPO's `label` key. Miles applies Qwen's chat template to both tasks during training and evaluation.
 
 ```bash
 hf download --repo-type dataset gongyisheng/reverse-text train.jsonl eval.jsonl --local-dir /root/datasets/reverse-text
-python3 experiments/prompt_mean/mix_rl/prepare_math.py
+python3 experiments/prompt_mean/mix_rl/prepare_reverse_text.py
 ```
 
 For the INTELLECT-3 sweep, download its training data.
@@ -53,7 +53,7 @@ From the repository root, choose one sweep. Each runs token mean, prompt mean an
 
 **DAPO Math 17K + Reverse Text**
 
-Train for 250 steps per variant. Miles draws prompts equally from both tasks before filtering, with eight responses per prompt. Training allows 8,192 generated tokens for math and 128 for Reverse Text. At startup and every 25 steps, evaluate AIME 2024 with 16 responses per question and Reverse Text with one response per sentence.
+Train each variant for 100 steps with LoRA rank and alpha both set to 64. Each rollout batch contains 64 prompts with eight responses each, giving a global batch of 512 responses. Miles draws prompts equally from both tasks before filtering. Training allows 8,192 generated tokens for math and 128 for Reverse Text. At startup and every 25 steps, evaluate AIME 2024 with 16 responses per question and Reverse Text with one response per sentence.
 
 ```bash
 bash experiments/prompt_mean/mix_rl/run.sh
@@ -61,7 +61,7 @@ bash experiments/prompt_mean/mix_rl/run.sh
 
 **Math-only sweeps**
 
-Each runs for 1,000 steps per variant and evaluates AIME 2024 at startup and every 100 steps.
+Each runs for 1,000 steps per variant with rank-32 LoRA and evaluates AIME 2024 at startup and every 100 steps.
 
 **DAPO Math 17K**
 

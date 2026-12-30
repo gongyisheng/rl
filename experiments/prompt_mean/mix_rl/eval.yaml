@@ -1,11 +1,12 @@
 eval:
   datasets:
     aime-2024:
-      path: /root/datasets/mix_rl/aime-2024.jsonl
+      path: /root/datasets/aime-2024/aime-2024.jsonl
       n_samples_per_eval_prompt: 16
       custom_rm_path: tasks.common.rewards.deepscaler
     reverse-text:
       path: /root/datasets/reverse-text/eval.jsonl
+      label_key: ground_truth
       n_samples_per_eval_prompt: 1
       max_response_len: 128
       custom_rm_path: tasks.common.rewards.exact_match
