@@ -1,6 +1,7 @@
 """Test shared rewards through the installed Miles scorer."""
 
 import asyncio
+import json
 
 import pytest
 from miles.rollout.filter_hub.dynamic_sampling_filters import check_reward_nonzero_std
@@ -178,3 +179,91 @@ def test_exact_match_batch_preserves_order():
         {"reward": 0, "accuracy": 0},
         {"reward": 1, "accuracy": 1},
     ]
+
+
+COUNTDOWN_ARGS = ImmutableNamespace(
+    rm_type=None,
+    custom_rm_path=CustomFunctionConfig(path="tasks.common.rewards.countdown"),
+    reward_key="reward",
+    eval_reward_key="accuracy",
+)
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        ("(3+18-4)*5", 1),
+        ("(3 plus 18 minus 4) times 5", 0),
+        ("5 × (18 − 4 + 3)", 1),
+        ("<think>work\ncheck</think><answer>\n5 x (18+3-4)\n</answer><|im_end|>", 1),
+        (r"$\boxed{(18 + 3 - 4)\times 5}$", 1),
+        ("5(18+3-4)", 1),
+        ("**(3+18-4)*5**", 1),
+        ("5 * (18 - (4 - 3))<|endoftext|>", 1),
+        ("Answer: (3 + 18 - 4) * 5", 0),
+        ("(3 + 18 - 4) * 5 = 85", 0),
+        ("(3 + 18 - 4) * 5 = 84", 0),
+        ("(18 / 3) * 5 + 4", 0),
+        ("(18 / 3) * 5 + 4 = 85", 0),
+        ("(3 + 18 - 4) * 5\nFinal answer: 17 * 5", 0),
+        ("<answer>(3+18-4)*5</answer><answer>85</answer>", 0),
+        ("<think>\n(3+18-4)*5", 0),
+        ("<answer>(3+18-4)*5", 0),
+        ("(3+18-4)*5 or 17*5", 0),
+        ("17 * 5", 0),
+        ("85", 0),
+        ("", 0),
+    ],
+)
+def test_countdown(response, expected):
+    label = json.dumps({"numbers": [5, 4, 18, 3], "target": 85})
+    sample = Sample(response=response, label=label)
+    result = asyncio.run(async_rm(COUNTDOWN_ARGS, sample))
+    assert result == {"reward": expected, "accuracy": expected}
+    assert sample.response == response
+
+
+@pytest.mark.parametrize(
+    "response,numbers,target,expected",
+    [
+        (r"\(\frac{12}{4}\cdot\left(9+6\right)\)", [4, 6, 9, 12], 45, 1),
+        ("12 ÷ 4 × (9 + 6)", [4, 6, 9, 12], 45, 1),
+        ("2 * (3 + 3)", [2, 3, 3], 12, 1),
+        ("2 * (3 + 3)", [2, 3, 4], 12, 0),
+        ("1 7 * 5", [17, 5], 85, 0),
+        ("(3 / 2) * 4", [2, 3, 4], 6, 0),
+        ("4 - (2 - 3)", [2, 3, 4], 5, 0),
+        ("4 / (2 - 2)", [2, 2, 4], 4, 0),
+        ("2 ** 3", [2, 3], 8, 0),
+        ("4 // 2", [2, 4], 2, 0),
+        ("sum([2,3])", [2, 3], 5, 0),
+    ],
+)
+def test_countdown_arithmetic(response, numbers, target, expected):
+    sample = Sample(response=response, label={"numbers": numbers, "target": target})
+    assert asyncio.run(async_rm(COUNTDOWN_ARGS, sample)) == {"reward": expected, "accuracy": expected}
+
+
+def test_countdown_batch_preserves_order():
+    label = json.dumps({"numbers": [2, 5, 14, 17], "target": 24})
+    samples = [
+        Sample(response="17 + 5 + 2", label=label),
+        Sample(response="(17 - 5) + (14 - 2)", label=label),
+    ]
+    assert asyncio.run(batched_async_rm(COUNTDOWN_ARGS, samples)) == [
+        {"reward": 0, "accuracy": 0},
+        {"reward": 1, "accuracy": 1},
+    ]
+
+
+def test_countdown_formula_details():
+    from tasks.common.rewards import countdown
+
+    sample = Sample(response="(18 ÷ 3) × 5 + 4", label={"numbers": [5, 4, 18, 3], "target": 85})
+    assert asyncio.run(countdown(None, sample, return_details=True)) == {
+        "formula": "(18 / 3) * 5 + 4",
+        "value": 34,
+        "status": "target",
+        "reward": 0,
+        "accuracy": 0,
+    }

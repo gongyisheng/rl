@@ -1,12 +1,14 @@
-"""Shared DeepScaler and exact-match rewards for Miles."""
+"""Shared DeepScaler, exact-match and Countdown rewards for Miles."""
 
+import ast
+import json
 import re
-
-from miles.rollout.rm_hub.deepscaler import get_deepscaler_rule_based_reward
 
 
 async def deepscaler(args, sample, **kwargs):
     """Return gated `reward` for training and raw `accuracy` for evaluation."""
+
+    from miles.rollout.rm_hub.deepscaler import get_deepscaler_rule_based_reward
 
     def is_answer_only(response: str) -> bool:
         """Check for boxed answers with only labels or formatting outside the boxes."""
@@ -77,3 +79,95 @@ async def exact_match(args, sample, **kwargs):
     if isinstance(sample, list):
         return [exact_match_score(item) for item in sample]
     return exact_match_score(sample)
+
+
+async def countdown(args, sample, *, return_details: bool = False, **kwargs):
+    """Score a single expression against the label's `numbers` and `target` fields."""
+
+    operators = {
+        "-": r"[−–]",
+        "*": r"[×·⋅]|\\(?:times|cdot)\b|(?<=[0-9)])\s*[xX]\s*(?=[0-9(])",
+        "/": r"÷|\\div\b",
+    }
+    wrappers = [
+        ("<answer>", "</answer>"),
+        ("**", "**"),
+        ("```", "```"),
+        ("`", "`"),
+        ("$$", "$$"),
+        ("$", "$"),
+        (r"\(", r"\)"),
+        (r"\[", r"\]"),
+        (r"\boxed{", "}"),
+    ]
+
+    def normalize(text: str) -> str:
+        text = re.sub(r"<think>.*?<[/\\]think>", " ", text, flags=re.DOTALL).strip()
+        text = re.sub(r"<\|(?:im_end|endoftext)\|>$", "", text).strip()
+        for left, right in wrappers:
+            if text.startswith(left) and text.endswith(right):
+                text = text[len(left) : -len(right)].strip()
+        if len(text) > 1024:
+            return ""
+        text = " ".join(text.split())
+        text = re.sub(r"\\(?:left|right)\b|\\[,;!]", " ", text)
+        # Expand nested LaTeX fractions from the inside out.
+        while True:
+            text, count = re.subn(r"\\[dt]?frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}", r"((\1)/(\2))", text)
+            if not count:
+                break
+        for symbol, pattern in operators.items():
+            text = re.sub(pattern, symbol, text)
+        # Allow products such as 5(8 - 2) without joining separate numbers.
+        return re.sub(r"(?<=[0-9)]) *(?=\()|(?<=\)) *(?=[0-9])", "*", text).strip()
+
+    def evaluate(node: ast.expr, used: list[int]) -> int:
+        if isinstance(node, ast.Constant) and type(node.value) is int and node.value > 0:
+            used.append(node.value)
+            return node.value
+        if not isinstance(node, ast.BinOp):
+            raise TypeError("Expected a positive integer or a binary operation")
+        a = evaluate(node.left, used)
+        b = evaluate(node.right, used)
+        if isinstance(node.op, ast.Add):
+            return a + b
+        if isinstance(node.op, ast.Mult):
+            return a * b
+        if isinstance(node.op, ast.Sub):
+            if a <= b:
+                raise ValueError("intermediate")
+            return a - b
+        if isinstance(node.op, ast.Div):
+            if a % b:
+                raise ValueError("intermediate")
+            return a // b
+        raise ValueError("operator")
+
+    def countdown_score(item):
+        label = json.loads(item.label) if isinstance(item.label, str) else item.label
+        formula = normalize(item.response)
+        value = None
+        used = []
+        if not re.fullmatch(r"[0-9+*/() -]+", formula):
+            status = "format"
+        else:
+            try:
+                value = evaluate(ast.parse(formula, mode="eval").body, used)
+            except (SyntaxError, TypeError, RecursionError):
+                status = "syntax"
+            except ValueError as exc:
+                status = str(exc)
+            else:
+                if sorted(used) != sorted(label["numbers"]):
+                    status = "numbers"
+                else:
+                    status = "correct" if value == label["target"] else "target"
+        correct = int(status == "correct")
+        result = {"reward": correct, "accuracy": correct}
+        if return_details:
+            result.update(formula=formula, value=value, status=status)
+        return result
+
+    if isinstance(sample, list):
+        return [countdown_score(item) for item in sample]
+    return countdown_score(sample)
