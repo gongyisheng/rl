@@ -62,10 +62,10 @@ async def deepscaler(args, sample, **kwargs):
 
 
 async def exact_match(args, sample, **kwargs):
-    """Score one Miles sample or a batch in input order."""
+    """Compare the answer outside completed thinking blocks with the label."""
 
     def exact_match_score(item) -> dict[str, int]:
-        response = item.response.strip()
+        response = re.sub(r"<think>.*?<[/\\]think>", "", item.response, flags=re.DOTALL).strip()
         # Miles can retain the final Qwen stop token in the decoded response.
         for stop in ("<|im_end|>", "<|endoftext|>"):
             if response.endswith(stop):

@@ -1,6 +1,6 @@
 # Reverse Text on eight H200s
 
-Train Qwen3-30B-A3B-Base with asynchronous GRPO and score centering, updating all parameters or using rank-32 LoRA. The model reverses the word order of lowercase, punctuation-free sentences of 8–16 words. Evaluation measures exact-match accuracy on the [Reverse Text dataset](https://huggingface.co/datasets/gongyisheng/reverse-text).
+Train Qwen3-30B-A3B-Base with asynchronous GRPO and score centering, updating all parameters or using rank-32 LoRA. The model reverses the word order of lowercase, punctuation-free sentences of 8–16 words from the [Reverse Text dataset](https://huggingface.co/datasets/gongyisheng/reverse-text). Training reward and evaluation accuracy use exact match after removing complete `<think>…</think>` blocks, a final Qwen stop token and surrounding whitespace.
 
 ## Setup
 

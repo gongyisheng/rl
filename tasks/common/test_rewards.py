@@ -140,6 +140,14 @@ EXACT_MATCH_ARGS = ImmutableNamespace(
         ("fly can birds", 1),
         ("\n fly can birds \n<|im_end|>\n", 1),
         ("fly can birds<|endoftext|>", 1),
+        ("<think>birds can fly\nreverse it</think>\nfly can birds<|im_end|>", 1),
+        (r"<think>reverse it<\think>fly can birds", 1),
+        ("<think></think>\n<think>check</think>\nfly can birds", 1),
+        ("<think>fly can birds</think>\nbirds can fly", 0),
+        ("<think>fly can birds</think><|endoftext|>", 0),
+        ("<think>fly can birds", 0),
+        ("<think>check</think>fly can birds\nextra", 0),
+        ("<think>check</think>extra<think>check</think>fly can birds", 0),
         ("birds can fly", 0),
         ("ylf nac sdrib", 0),
         ("birds fly can", 0),
@@ -161,7 +169,7 @@ def test_exact_match(response, expected):
 
 def test_exact_match_batch_preserves_order():
     samples = [
-        Sample(response="fly birds", label="fly birds"),
+        Sample(response="<think>reverse</think>\nfly birds", label="fly birds"),
         Sample(response="fly birds", label="swim fish can"),
         Sample(response="swim fish can", label="swim fish can"),
     ]
