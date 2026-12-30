@@ -53,7 +53,9 @@ From the repository root, choose one sweep. Each runs token mean, prompt mean an
 
 **DAPO Math 17K + Reverse Text**
 
-Train each variant for 100 steps with LoRA rank and alpha both set to 64. Each rollout batch contains 64 prompts with eight responses each, giving a global batch of 512 responses. Miles draws prompts equally from both tasks before filtering. Training allows 8,192 generated tokens for math and 128 for Reverse Text. At startup and every 25 steps, evaluate AIME 2024 with 16 responses per question and Reverse Text with one response per sentence.
+Train each variant for 250 steps with LoRA rank and alpha both set to 64. Each rollout batch contains 64 prompts with eight responses each, giving a global batch of 512 responses. Miles draws prompts equally from both tasks before filtering. Training allows 8,192 generated tokens for math and 128 for Reverse Text. At startup and every 25 steps, evaluate AIME 2024 with 16 responses per question and Reverse Text with one response per sentence.
+
+Miles saves LoRA checkpoints every 25 steps under `/data/lora/prompt_mean/mix_rl/<run_name>/<run_timestamp>/`.
 
 ```bash
 bash experiments/prompt_mean/mix_rl/run.sh
@@ -61,7 +63,7 @@ bash experiments/prompt_mean/mix_rl/run.sh
 
 **Math-only sweeps**
 
-Each runs for 1,000 steps per variant with rank-32 LoRA and evaluates AIME 2024 at startup and every 100 steps.
+Each runs for 250 steps per variant with rank-32 LoRA and evaluates AIME 2024 at startup and every 100 steps.
 
 **DAPO Math 17K**
 

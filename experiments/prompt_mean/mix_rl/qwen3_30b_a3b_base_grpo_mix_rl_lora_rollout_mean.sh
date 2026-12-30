@@ -20,7 +20,7 @@ fi
 set -ex
 
 loss_aggregation_level=rollout
-num_steps=100
+num_steps=250
 learning_rate=1e-5
 lora_rank=64
 response_length=8192
@@ -41,6 +41,9 @@ run_name="qwen3_30b_a3b_base_grpo_mix_rl_lora_${loss_aggregation_level}_mean"
 run_timestamp="$(date -u +%Y%m%dT%H%M%S%N)"
 rollout_run_dir="/data/rollouts/prompt_mean/mix_rl/${run_name}/${run_timestamp}"
 
+ckpt_base_dir="/data/lora/prompt_mean/mix_rl/${run_name}"
+ckpt_run_dir="${ckpt_base_dir}/${run_timestamp}"
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "${SCRIPT_DIR}/../../.." && pwd)"
 MILES_ROOT=/root/miles
@@ -52,6 +55,8 @@ read -ra MODEL_ARGS <<< "${MODEL_ARGS_LINE}"
 CKPT_ARGS=(
    --hf-checkpoint /root/models/Qwen3-30B-A3B-Base/
    --megatron-to-hf-mode bridge
+   --save "${ckpt_run_dir}"
+   --save-interval 25
 )
 
 LORA_ARGS=(

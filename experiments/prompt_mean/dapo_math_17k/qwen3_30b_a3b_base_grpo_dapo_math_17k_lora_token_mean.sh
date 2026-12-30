@@ -20,7 +20,7 @@ fi
 set -ex
 
 loss_aggregation_level=token
-num_steps=1000
+num_steps=250
 learning_rate=1e-5
 lora_rank=32
 response_length=8192
