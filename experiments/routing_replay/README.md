@@ -18,7 +18,6 @@ fi
 hf download --repo-type dataset zhuzilin/dapo-math-17k dapo-math-17k.jsonl --local-dir /root/datasets/dapo-math-17k
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
 hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
-python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
 if [[ ! -d /root/models/Qwen3-30B-A3B-Base-FP8-Experts ]]; then
     OMP_NUM_THREADS=4 python3 tasks/dapo_math_17k/8xh200/prepare_fp8_ckpt.py
 fi

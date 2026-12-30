@@ -17,7 +17,6 @@ fi
 
 hf download --repo-type dataset zhuzilin/aime-2024 aime-2024.jsonl --local-dir /root/datasets/aime-2024
 hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
-python3 experiments/prompt_mean/dapo_math_17k/prepare_aime.py
 wandb login
 ```
 
