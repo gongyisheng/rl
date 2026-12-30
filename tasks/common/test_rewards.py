@@ -1,15 +1,13 @@
-"""Test correctness and answer-only gating against the installed Miles scorer."""
+"""Test shared rewards through the installed Miles scorer."""
 
 import asyncio
 
 import pytest
-
 from miles.rollout.filter_hub.dynamic_sampling_filters import check_reward_nonzero_std
 from miles.rollout.rm_hub import async_rm, batched_async_rm
 from miles.utils.args.custom_function import CustomFunctionConfig
 from miles.utils.args.custom_view import ImmutableNamespace
 from miles.utils.types import Sample
-
 
 ARGS = ImmutableNamespace(
     rm_type="deepscaler",
@@ -126,3 +124,49 @@ def test_length_control_uses_gate_and_preserves_accuracy(version):
     ]
     assert asyncio.run(getattr(rewards, version)(args, samples)) == [0, 0.9, 0]
     assert [sample.metadata["length_control_accuracy"] for sample in samples] == [1, 1, 0]
+
+
+EXACT_MATCH_ARGS = ImmutableNamespace(
+    rm_type=None,
+    custom_rm_path=CustomFunctionConfig(path="tasks.common.rewards.exact_match"),
+    reward_key="reward",
+    eval_reward_key="accuracy",
+)
+
+
+@pytest.mark.parametrize(
+    "response,expected",
+    [
+        ("fly can birds", 1),
+        ("\n fly can birds \n<|im_end|>\n", 1),
+        ("fly can birds<|endoftext|>", 1),
+        ("birds can fly", 0),
+        ("ylf nac sdrib", 0),
+        ("birds fly can", 0),
+        ("fly  can birds", 0),
+        ("fly birds", 0),
+        ("the answer is fly can birds", 0),
+        ("fly can birds\nfly can birds", 0),
+        ("fly<|im_end|> can birds", 0),
+        ("fly can birds<|im_end|>extra", 0),
+        ("", 0),
+    ],
+)
+def test_exact_match(response, expected):
+    sample = Sample(response=response, label="fly can birds")
+    result = asyncio.run(async_rm(EXACT_MATCH_ARGS, sample))
+    assert result == {"reward": expected, "accuracy": expected}
+    assert sample.response == response
+
+
+def test_exact_match_batch_preserves_order():
+    samples = [
+        Sample(response="fly birds", label="fly birds"),
+        Sample(response="fly birds", label="swim fish can"),
+        Sample(response="swim fish can", label="swim fish can"),
+    ]
+    assert asyncio.run(batched_async_rm(EXACT_MATCH_ARGS, samples)) == [
+        {"reward": 1, "accuracy": 1},
+        {"reward": 0, "accuracy": 0},
+        {"reward": 1, "accuracy": 1},
+    ]

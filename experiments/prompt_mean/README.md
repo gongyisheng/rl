@@ -1,6 +1,6 @@
-# Token, prompt and rollout mean on DAPO Math 17K and INTELLECT-3 RL Math
+# Token, prompt and rollout mean on math and Reverse Text
 
-Compare AIME 2024 accuracy for Qwen3-30B-A3B-Base trained on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md) or [INTELLECT-3 RL Math](../../tasks/intellect_3_rl_math/README.md) with asynchronous GRPO and rank-32 LoRA. The variants weight each unmasked token, prompt or response equally.
+Train Qwen3-30B-A3B-Base with asynchronous GRPO and rank-32 LoRA on [DAPO Math 17K](../../tasks/dapo_math_17k/README.md), [INTELLECT-3 RL Math](../../tasks/intellect_3_rl_math/README.md) or a mix of DAPO and [Reverse Text](../../tasks/reverse_text/README.md). The variants weight each unmasked token, prompt or response equally. Compare AIME 2024 accuracy and, for the mixed sweep, Reverse Text exact-match accuracy.
 
 ## Setup
 
@@ -20,11 +20,20 @@ hf download Qwen/Qwen3-30B-A3B-Base --local-dir /root/models/Qwen3-30B-A3B-Base
 wandb login
 ```
 
-Download the training dataset for your sweep.
+For DAPO or the mixed sweep, download DAPO Math 17K.
 
 ```bash
 hf download --repo-type dataset zhuzilin/dapo-math-17k dapo-math-17k.jsonl --local-dir /root/datasets/dapo-math-17k
 ```
+
+For the mixed sweep, also download Reverse Text and prepare the math prompts.
+
+```bash
+hf download --repo-type dataset gongyisheng/reverse-text train.jsonl eval.jsonl --local-dir /root/datasets/reverse-text
+python3 experiments/prompt_mean/mix_rl/prepare_math.py
+```
+
+For the INTELLECT-3 sweep, download its training data.
 
 ```bash
 hf download --repo-type dataset gongyisheng/intellect-3-rl-math intellect-3-rl-math.jsonl --local-dir /root/datasets/intellect-3-rl-math
@@ -40,11 +49,19 @@ git -C "$bridge_root" apply -p2 "$PWD/experiments/prompt_mean/megatron_bridge.pa
 
 ## Run
 
-From the repository root, choose one dataset. The sweep runs token mean, prompt mean and rollout mean in that order for 1,000 steps per variant. Miles evaluates AIME 2024 at startup and every 100 steps. Extra arguments apply only to token mean.
+From the repository root, choose one sweep. Each runs token mean, prompt mean and rollout mean in that order with rollout routing replay. Extra arguments apply only to token mean. Use a dedicated environment. Each script stops Ray, SGLang and Python processes unless running on SkyPilot or using `RAY_API_SERVER_ADDRESS`.
 
-Both sweeps enable rollout routing replay (`--use-rollout-routing-replay`) so training uses the experts selected during rollouts.
+**DAPO Math 17K + Reverse Text**
 
-Use a dedicated environment. Each script stops Ray, SGLang and Python processes unless running on SkyPilot or using `RAY_API_SERVER_ADDRESS`.
+Train for 250 steps per variant. Miles draws prompts equally from both tasks before filtering, with eight responses per prompt. Training allows 8,192 generated tokens for math and 128 for Reverse Text. At startup and every 25 steps, evaluate AIME 2024 with 16 responses per question and Reverse Text with one response per sentence.
+
+```bash
+bash experiments/prompt_mean/mix_rl/run.sh
+```
+
+**Math-only sweeps**
+
+Each runs for 1,000 steps per variant and evaluates AIME 2024 at startup and every 100 steps.
 
 **DAPO Math 17K**
 

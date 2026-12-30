@@ -1,0 +1,10 @@
+datasets:
+  dapo-math-17k:
+    path: /root/datasets/mix_rl/dapo-math-17k.jsonl
+    samples_per_step: 1
+    custom_rm_path: tasks.common.rewards.deepscaler
+  reverse-text:
+    path: /root/datasets/reverse-text/train.jsonl
+    samples_per_step: 1
+    max_response_len: 128
+    custom_rm_path: tasks.common.rewards.exact_match

@@ -1,6 +1,6 @@
 # Tasks
 
-Choose [DAPO Math 17K](dapo_math_17k/README.md), [INTELLECT-3 RL Math](intellect_3_rl_math/README.md) or [GSM8K](gsm8k/README.md). Scripts live in `tasks/<task>/<hardware>/`. Run commands from the repository root inside the [Miles container](../README.md#environment).
+Choose [DAPO Math 17K](dapo_math_17k/README.md), [INTELLECT-3 RL Math](intellect_3_rl_math/README.md), [GSM8K](gsm8k/README.md) or [Reverse Text](reverse_text/README.md). Training scripts live in `tasks/<task>/<hardware>/`. Run commands from the repository root inside the [Miles container](../README.md#environment).
 
 ## RTX PRO 6000 setup
 
@@ -15,7 +15,7 @@ MAX_JOBS=4 CPATH="${TE_SITE_PACKAGES}/nvidia/cudnn/include:${TE_SITE_PACKAGES}/n
 
 ## H200 setup
 
-DAPO Math 17K and INTELLECT-3 RL Math use [upstream Miles](https://github.com/radixark/miles/tree/main) with the matching Megatron-LM and [SGLang](https://github.com/sgl-project/sglang/tree/sglang-miles) builds. To install or switch to upstream `main`, run the following in the container.
+DAPO Math 17K, INTELLECT-3 RL Math and Reverse Text use [upstream Miles](https://github.com/radixark/miles/tree/main) with the matching Megatron-LM and [SGLang](https://github.com/sgl-project/sglang/tree/sglang-miles) builds. To install or switch to upstream `main`, run the following in the container.
 
 ```bash
 upstream=https://github.com/radixark/miles.git
